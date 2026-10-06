@@ -1,0 +1,22 @@
+{
+  "name": "btf-project-management",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BTF Educational Consult project management platform",
+  "scripts": {
+    "install:api": "npm install --prefix apps/api",
+    "install:web": "npm install --prefix apps/web",
+    "dev:api": "npm --prefix apps/api run start:dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "build:api": "npm --prefix apps/api run build",
+    "build:web": "npm --prefix apps/web run build",
+    "db:deploy": "npm --prefix apps/api run db:deploy",
+    "db:studio": "npm --prefix apps/api run db:studio",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose stop postgres",
+    "db:logs": "docker compose logs -f postgres"
+  },
+  "engines": {
+    "node": ">=22.18 <23"
+  }
+}

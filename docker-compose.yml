@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: btf-postgres-local
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: btf_pm
+      POSTGRES_USER: btf_dev
+      POSTGRES_PASSWORD: local_dev_only_change_me
+    ports:
+      - "5432:5432"
+    volumes:
+      - btf_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U btf_dev -d btf_pm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  btf_postgres_data:
