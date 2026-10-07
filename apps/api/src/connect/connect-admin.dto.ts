@@ -1,0 +1,123 @@
+import { Transform } from "class-transformer";
+import {
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsUrl,
+  MaxLength,
+  MinLength,
+} from "class-validator";
+import { CardStatus } from "../generated/prisma/client.js";
+
+function trimIfString(value: unknown): unknown {
+  return typeof value === "string" ? value.trim() : value;
+}
+
+export class CreateStaffProfileDto {
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  fullName!: string;
+
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  jobTitle!: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(800)
+  bio?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsUrl({ require_protocol: true })
+  @MaxLength(1000)
+  photoUrl?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsEmail()
+  @MaxLength(320)
+  email?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(40)
+  phone?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(40)
+  whatsapp?: string;
+}
+
+export class UpdateStaffProfileDto {
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  fullName?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  jobTitle?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(800)
+  bio?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsUrl({ require_protocol: true })
+  @MaxLength(1000)
+  photoUrl?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsEmail()
+  @MaxLength(320)
+  email?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(40)
+  phone?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(40)
+  whatsapp?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class CreateCardDto {
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(100)
+  serialNumber?: string;
+}
+
+export class UpdateCardStatusDto {
+  @IsEnum(CardStatus)
+  status!: CardStatus;
+}
