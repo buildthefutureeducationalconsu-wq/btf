@@ -28,4 +28,10 @@ The database credentials are only for the local development container. Never use
 
 - `GET /api/v1/health` checks that the API can reach PostgreSQL.
 
+## Google Calendar event sync
+
+Connect can push event creates, edits, and cancellations to one Google Calendar. Create an OAuth client of type **Web application** in Google Cloud, enable the Google Calendar API, and register the value of `GOOGLE_REDIRECT_URI` as an authorized redirect URI. Copy `apps/api/.env.example` to `apps/api/.env`, then set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and a long random `GOOGLE_TOKEN_ENCRYPTION_KEY`. For a shared BTF calendar, set `GOOGLE_CALENDAR_ID` to its Calendar ID before connecting, or enter it in the Events page after connecting. The Google account that authorizes Connect must have permission to edit that calendar.
+
+The local callback URL is `http://localhost:3010/api/v1/connect/google-calendar/callback`. Add your deployed HTTPS callback URL to the OAuth client before using this integration in production. Apply the database migration with `npm run db:deploy` (or use the local migration workflow), restart the API, then connect Google Calendar from **Connect → Events**. New and edited events sync automatically; use **Sync events** to send existing events after connecting or changing the calendar ID. Connect stores the refresh token encrypted in PostgreSQL; keep the encryption key stable and back it up securely.
+
 Auth

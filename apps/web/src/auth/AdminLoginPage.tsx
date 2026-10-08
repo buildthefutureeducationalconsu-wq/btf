@@ -33,7 +33,6 @@ export function AdminLoginPage() {
       <section className="w-full max-w-md rounded-3xl bg-white p-7 shadow-[0_18px_60px_rgba(42,20,61,0.10)] sm:p-9">
         <div className="flex items-center gap-3">
           <span className="inline-flex shrink-0 items-center rounded-xl bg-white px-2 py-1"><BtfLogo className="h-10 w-[144px]" /></span>
-          <span><span className="block text-sm font-bold">BTF Connect</span><span className="block text-xs text-slate-500">Staff &amp; cards</span></span>
         </div>
         <div className="mt-8">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8a42c4]">BTF Connect admin</p>

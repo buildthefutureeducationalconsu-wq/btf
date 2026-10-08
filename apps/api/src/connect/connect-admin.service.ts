@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { CardStatus, ConnectEventStatus, LeadStatus, Prisma, TrackingSource } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { GoogleCalendarService } from "./google-calendar.service.js";
 import {
   CreateCardDto,
   CreateConnectEventDto,
@@ -31,7 +32,7 @@ type EventAdminRecord = Prisma.ConnectEventGetPayload<{ include: typeof eventAdm
 export class ConnectAdminService {
   private readonly publicBaseUrl = (process.env.CONNECT_PUBLIC_BASE_URL ?? "http://localhost:5173").replace(/\/$/, "");
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly googleCalendar: GoogleCalendarService) {}
 
   async listEvents() {
     const events = await this.prisma.connectEvent.findMany({
@@ -70,6 +71,8 @@ export class ConnectAdminService {
       }
       return created;
     });
+
+    await this.googleCalendar.syncEvent(event.id);
 
     return this.getEvent(event.id);
   }
@@ -112,6 +115,8 @@ export class ConnectAdminService {
         await Promise.all(addedStaffIds.map((staffProfileId) => this.createEventTrackingLink(transaction, id, staffProfileId)));
       }
     });
+
+    await this.googleCalendar.syncEvent(id);
 
     return this.getEvent(id);
   }

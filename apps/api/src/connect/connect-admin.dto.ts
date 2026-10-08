@@ -230,3 +230,11 @@ export class UpdateConnectEventDto {
   @IsUUID("4", { each: true })
   staffProfileIds?: string[];
 }
+
+export class SetGoogleCalendarDto {
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(320)
+  calendarId!: string;
+}

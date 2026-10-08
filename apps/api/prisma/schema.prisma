@@ -270,6 +270,14 @@ enum ConnectEventStatus {
   @@schema("connect")
 }
 
+enum CalendarSyncStatus {
+  NOT_CONNECTED
+  SYNCED
+  ERROR
+
+  @@schema("connect")
+}
+
 enum InteractionType {
   LINK_OPEN
   PROFILE_VIEW
@@ -353,6 +361,11 @@ model ConnectEvent {
   startsAt       DateTime           @map("starts_at") @db.Timestamptz(6)
   endsAt         DateTime?          @map("ends_at") @db.Timestamptz(6)
   status         ConnectEventStatus @default(PLANNED)
+  googleEventId  String?            @map("google_event_id") @db.VarChar(256)
+  googleCalendarId String?          @map("google_calendar_id") @db.VarChar(320)
+  calendarSyncStatus CalendarSyncStatus @default(NOT_CONNECTED) @map("calendar_sync_status")
+  calendarSyncError String?          @map("calendar_sync_error") @db.VarChar(500)
+  calendarSyncedAt DateTime?         @map("calendar_synced_at") @db.Timestamptz(6)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   staff          ConnectEventStaff[]
@@ -362,6 +375,20 @@ model ConnectEvent {
 
   @@index([status, startsAt])
   @@map("events")
+  @@schema("connect")
+}
+
+model GoogleCalendarConnection {
+  id                    String    @id @default("primary") @db.VarChar(32)
+  calendarId            String    @default("primary") @map("calendar_id") @db.VarChar(320)
+  refreshTokenEncrypted String?   @map("refresh_token_encrypted") @db.Text
+  oauthStateHash        String?   @map("oauth_state_hash") @db.Char(64)
+  oauthStateExpiresAt   DateTime? @map("oauth_state_expires_at") @db.Timestamptz(6)
+  connectedAt           DateTime? @map("connected_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("google_calendar_connections")
   @@schema("connect")
 }
 
