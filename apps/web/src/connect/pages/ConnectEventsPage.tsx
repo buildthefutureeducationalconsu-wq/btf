@@ -172,7 +172,7 @@ export function ConnectEventsPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#f3e9fb] text-[#6722a2]"><CalendarDays size={19} /></span>
-            <div><h2 id="google-calendar-title" className="font-bold">Google Calendar</h2><p className="mt-1 text-sm text-slate-500">Sync Connect events to a shared BTF calendar. Event QR attribution stays in Connect.</p></div>
+            <div><h2 id="google-calendar-title" className="font-bold">Google Calendar</h2><p className="mt-1 text-sm text-slate-500">Sync Connect events to a shared BTF calendar. Connect the account that owns the calendar, then share it with the team.</p></div>
           </div>
           {calendar?.connected ? <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"><Check size={14} /> Connected</span> : <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">Not connected</span>}
         </div>

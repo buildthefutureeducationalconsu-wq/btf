@@ -37,7 +37,6 @@ export function AdminLoginPage() {
         <div className="mt-8">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8a42c4]">BTF Connect admin</p>
           <h1 className="mt-2 text-2xl font-bold">Sign in to manage staff cards</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500">Use the admin account created for this BTF workspace.</p>
         </div>
         <form className="mt-6 space-y-4" onSubmit={signIn}>
           <label className="block text-sm font-medium">Email<input className="form-input" name="email" type="email" autoComplete="username" required /></label>
