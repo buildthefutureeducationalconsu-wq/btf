@@ -2,9 +2,11 @@ import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
 import {
   CreateCardDto,
+  CreateConnectEventDto,
   CreateStaffProfileDto,
   ListLeadsQueryDto,
   UpdateCardStatusDto,
+  UpdateConnectEventDto,
   UpdateLeadStatusDto,
   UpdateStaffProfileDto,
 } from "./connect-admin.dto.js";
@@ -35,6 +37,26 @@ export class ConnectAdminController {
   @Patch("leads/:id/status")
   updateLeadStatus(@Param("id", new ParseUUIDPipe()) id: string, @Body() dto: UpdateLeadStatusDto) {
     return this.connectAdminService.updateLeadStatus(id, dto);
+  }
+
+  @Get("events")
+  listEvents() {
+    return this.connectAdminService.listEvents();
+  }
+
+  @Get("events/:id")
+  getEvent(@Param("id", new ParseUUIDPipe()) id: string) {
+    return this.connectAdminService.getEvent(id);
+  }
+
+  @Post("events")
+  createEvent(@Body() dto: CreateConnectEventDto) {
+    return this.connectAdminService.createEvent(dto);
+  }
+
+  @Patch("events/:id")
+  updateEvent(@Param("id", new ParseUUIDPipe()) id: string, @Body() dto: UpdateConnectEventDto) {
+    return this.connectAdminService.updateEvent(id, dto);
   }
 
   @Post("staff")

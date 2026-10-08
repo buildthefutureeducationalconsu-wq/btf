@@ -8,6 +8,7 @@ import type { AdminCard, AdminStaff } from "../types.js";
 export function ConnectOverviewPage() {
   const [staff, setStaff] = useState<AdminStaff[]>([]);
   const [leadTotal, setLeadTotal] = useState<number | null>(null);
+  const [eventSummary, setEventSummary] = useState<{ total: number; qrLinks: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -15,10 +16,12 @@ export function ConnectOverviewPage() {
     Promise.all([
       requestApi<AdminStaff[]>("/connect/admin/staff"),
       requestApi<{ total: number }>("/connect/admin/leads?page=1&limit=1"),
+      requestApi<Array<{ campaignLinks: Array<{ id: string }> }>>("/connect/admin/events"),
     ])
-      .then(([staffResult, leadResult]) => {
+      .then(([staffResult, leadResult, eventResult]) => {
         setStaff(staffResult);
         setLeadTotal(leadResult.total);
+        setEventSummary({ total: eventResult.length, qrLinks: eventResult.reduce((total, event) => total + event.campaignLinks.length, 0) });
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load workspace summary."))
       .finally(() => setLoading(false));
@@ -59,7 +62,7 @@ export function ConnectOverviewPage() {
           <div className="mt-5 space-y-3">
             <SetupRow label="Staff profiles" value={loading ? "Loading…" : `${staff.length} created`} complete={staff.length > 0} href="/admin/connect/staff" />
             <SetupRow label="NFC and QR cards" value={loading ? "Loading…" : `${allCards.length} issued`} complete={allCards.length > 0} href="/admin/connect/cards" />
-            <SetupRow label="Events and campaigns" value="Not configured yet" complete={false} href="/admin/connect/events" />
+            <SetupRow label="Events and campaigns" value={eventSummary ? `${eventSummary.total} events · ${eventSummary.qrLinks} QR links` : "Loading…"} complete={Boolean(eventSummary?.total)} href="/admin/connect/events" />
             <SetupRow label="Lead follow-up" value={leadTotal === null ? "Loading…" : `${leadTotal} submissions`} complete={leadTotal !== null && leadTotal > 0} href="/admin/connect/leads" />
           </div>
         </section>
@@ -142,9 +145,8 @@ export function ConnectCardsPage() {
   );
 }
 
-export function ConnectPlaceholderPage({ title }: { title: "Events" | "Analytics" }) {
+export function ConnectPlaceholderPage({ title }: { title: "Analytics" }) {
   const copy = {
-    Events: "Create events and assign staff cards to campaigns, seminars, and fairs.",
     Analytics: "Measure scans, profile views, contact actions, lead conversion, and event performance.",
   }[title];
   return <section className="py-7"><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Connect workspace</p><h1 className="mt-1 text-3xl font-bold tracking-tight">{title}</h1><div className="mt-6 rounded-2xl border border-[#efebe7] bg-white p-7 sm:p-9"><span className="grid size-11 place-items-center rounded-xl bg-[#f2e8fb] text-[#6722a2]"><ContactRound size={20} /></span><h2 className="mt-4 text-lg font-bold">{title} is next in the Connect build</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">{copy} The page shell and navigation are ready; this area will be connected when its API and workflows are implemented.</p></div></section>;

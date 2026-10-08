@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { InteractionType, LeadInterest } from "../generated/prisma/client.js";
+import { ConnectEventStatus, InteractionType, LeadInterest } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { CreateLeadDto } from "./connect.dto.js";
 
@@ -121,6 +121,7 @@ export class ConnectService {
     const profile = link?.staffProfile ?? link?.card?.staffProfile ?? null;
     if (
       !link?.isActive ||
+      link.event?.status === ConnectEventStatus.CANCELLED ||
       (link.card && link.card.status !== "ACTIVE") ||
       (profile && !profile.isActive)
     ) {

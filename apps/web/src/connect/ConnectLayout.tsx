@@ -48,7 +48,7 @@ export function ConnectLayout() {
   const initials = user.displayName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "B";
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] text-[#211e24] md:flex ">
+    <div className="min-h-screen bg-[#faf9f6] text-[#211e24] md:flex">
       <aside className={`${mobileOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-[270px] flex-col bg-[#19171c] px-4 py-5 text-white md:sticky md:top-0 md:flex md:h-screen md:shrink-0`}>
         <div className="flex items-center justify-between px-1">
           <Link to="/admin/connect/overview" aria-label="BTF Connect overview" className="rounded-lg bg-white px-2 py-1">
@@ -57,7 +57,7 @@ export function ConnectLayout() {
           <button className="rounded-lg p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
         </div>
         <p className="mb-2 mt-9 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Workspace</p>
-        <nav aria-label="Main navigation" className="space-y-1">
+        <nav aria-label="Main navigation" className="space-y-1 rounded-md">
           {otherNavigation.slice(0, 2).map(({ label, icon: Icon }) => (
             <button key={label} type="button" disabled className="flex min-h-10 w-full cursor-not-allowed items-center gap-3 rounded-xl px-3 text-left text-sm text-white/45" title={`${label} is not available yet`}>
               <Icon size={17} /> {label}
@@ -80,7 +80,7 @@ export function ConnectLayout() {
               <span className="block truncate text-sm font-semibold">{user.displayName}</span>
               <span className="block truncate text-xs text-white/50">{user.role === "ADMIN" ? "Workspace admin" : "Staff member"}</span>
             </span>
-            <button aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-white/65 hover:bg-white/10 hover:text-white" onClick={() => void signOut()}><LogOut size={16} /></button>
+            <button aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-white/65 hover:bg-red hover:text-red" onClick={() => void signOut()}><LogOut size={16} /></button>
           </div>
         </div>
       </aside>

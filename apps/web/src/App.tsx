@@ -4,6 +4,7 @@ import { AdminLoginPage } from "./auth/AdminLoginPage.js";
 import { ConnectStaffPage } from "./connect/ConnectStaffPage.js";
 import { ConnectLayout } from "./connect/ConnectLayout.js";
 import { ConnectCardsPage, ConnectOverviewPage, ConnectPlaceholderPage } from "./connect/pages/ConnectPages.js";
+import { ConnectEventsPage } from "./connect/pages/ConnectEventsPage.js";
 import { ConnectLeadsPage } from "./connect/pages/ConnectLeadsPage.js";
 import { PublicCardPage } from "./connect/PublicCardPage.js";
 
@@ -29,7 +30,7 @@ export default function App() {
         <Route path="overview" element={<ConnectOverviewPage />} />
         <Route path="staff" element={<ConnectStaffPage />} />
         <Route path="cards" element={<ConnectCardsPage />} />
-        <Route path="events" element={<ConnectPlaceholderPage title="Events" />} />
+        <Route path="events" element={<ConnectEventsPage />} />
         <Route path="leads" element={<ConnectLeadsPage />} />
         <Route path="analytics" element={<ConnectPlaceholderPage title="Analytics" />} />
       </Route>

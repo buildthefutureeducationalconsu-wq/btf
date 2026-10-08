@@ -1,18 +1,22 @@
 import { Transform } from "class-transformer";
 import {
   IsBoolean,
+  IsArray,
+  IsDateString,
+  ArrayMaxSize,
   IsEmail,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   IsUrl,
   MaxLength,
   Max,
   Min,
   MinLength,
 } from "class-validator";
-import { CardStatus, LeadStatus } from "../generated/prisma/client.js";
+import { CardStatus, ConnectEventStatus, LeadStatus } from "../generated/prisma/client.js";
 
 function trimIfString(value: unknown): unknown {
   return typeof value === "string" ? value.trim() : value;
@@ -153,4 +157,76 @@ export class ListLeadsQueryDto {
 export class UpdateLeadStatusDto {
   @IsEnum(LeadStatus)
   status!: LeadStatus;
+}
+
+export class CreateConnectEventDto {
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  name!: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(300)
+  location?: string;
+
+  @IsDateString()
+  startsAt!: string;
+
+  @IsOptional()
+  @IsDateString()
+  endsAt?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID("4", { each: true })
+  staffProfileIds?: string[];
+}
+
+export class UpdateConnectEventDto {
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  name?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(1000)
+  description?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(300)
+  location?: string | null;
+
+  @IsOptional()
+  @IsDateString()
+  startsAt?: string;
+
+  @IsOptional()
+  @IsDateString()
+  endsAt?: string | null;
+
+  @IsOptional()
+  @IsEnum(ConnectEventStatus)
+  status?: ConnectEventStatus;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID("4", { each: true })
+  staffProfileIds?: string[];
 }
