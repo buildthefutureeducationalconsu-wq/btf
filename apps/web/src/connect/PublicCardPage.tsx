@@ -13,6 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { z } from "zod";
+import { BtfLogo } from "../components/BtfLogo.js";
 
 const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3010/api/v1";
 const scheduleUrl = "https://www.btfeducationalconsult.com/schedule";
@@ -208,7 +209,7 @@ export function PublicCardPage() {
       <div className="mx-auto max-w-lg">
         <header className="mb-6 flex items-center justify-between">
           <a className="flex items-center gap-3" href="https://www.btfeducationalconsult.com/">
-            <span className="grid size-11 place-items-center rounded-2xl bg-[#6722a2] text-sm font-black text-white">BTF</span>
+            <BtfLogo className="h-11 w-[150px]" />
             <span>
               <span className="block text-sm font-bold">Build the Future</span>
               <span className="block text-xs text-slate-500">Educational Consult</span>
@@ -392,7 +393,7 @@ function StatusScreen({ title }: { title: string }) {
   return (
     <main className="grid min-h-screen place-items-center bg-[#f6f3f8] px-6 text-center text-slate-700">
       <div>
-        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#6722a2] text-sm font-black text-white">BTF</span>
+        <BtfLogo className="mx-auto h-20 w-[260px]" />
         <h1 className="mt-4 text-xl font-semibold">{title}</h1>
         <a className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#6722a2]" href="https://www.btfeducationalconsult.com/">
           Visit BTF <ArrowUpRight size={15} />

@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import * as argon2 from "argon2";
-import { PrismaClient, UserRole } from "../src/generated/prisma/client.js";
+import { PrismaClient, UserRole } from "../generated/prisma/client.js";
 
 const email = process.env.BTF_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
 const password = process.env.BTF_BOOTSTRAP_ADMIN_PASSWORD;

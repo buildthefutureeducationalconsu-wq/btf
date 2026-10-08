@@ -1,0 +1,122 @@
+import { useState, type FormEvent } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Activity, Bell, BookOpen, ChevronDown, CircleHelp, Home, LogOut, Menu, MessageSquare, Search, Settings, Users, X } from "lucide-react";
+import { BtfLogo } from "../components/BtfLogo.js";
+import { useAdminSession } from "../auth/useAdminSession.js";
+import { requestApi } from "../lib/api.js";
+
+const tabs = [
+  { label: "Overview", to: "/admin/connect/overview" },
+  { label: "Staff", to: "/admin/connect/staff" },
+  { label: "Cards", to: "/admin/connect/cards" },
+  { label: "Events", to: "/admin/connect/events" },
+  { label: "Leads", to: "/admin/connect/leads" },
+  { label: "Analytics", to: "/admin/connect/analytics" },
+];
+
+const otherNavigation = [
+  { label: "Home", icon: Home },
+  { label: "Activity", icon: Activity },
+  { label: "Tasks", icon: BookOpen },
+  { label: "Chat", icon: MessageSquare },
+  { label: "Settings", icon: Settings },
+];
+
+export function ConnectLayout() {
+  const { user, checking } = useAdminSession();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [search, setSearch] = useState(new URLSearchParams(location.search).get("q") ?? "");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  async function signOut() {
+    await requestApi<void>("/auth/logout", { method: "POST" }).catch(() => undefined);
+    navigate("/admin/login", { replace: true });
+  }
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = search.trim();
+    navigate(query ? `/admin/connect/staff?q=${encodeURIComponent(query)}` : "/admin/connect/staff");
+  }
+
+  if (checking || !user) {
+    return <main className="grid min-h-screen place-items-center bg-[#f8f7f5] text-sm text-slate-500">Checking admin access…</main>;
+  }
+
+  const initials = user.displayName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "B";
+
+  return (
+    <div className="min-h-screen bg-[#faf9f6] text-[#211e24] md:flex">
+      <aside className={`${mobileOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-[270px] flex-col bg-[#19171c] px-4 py-5 text-white md:sticky md:top-0 md:flex md:h-screen md:shrink-0`}>
+        <div className="flex items-center justify-between px-1">
+          <Link to="/admin/connect/overview" aria-label="BTF Connect overview" className="rounded-lg bg-white px-2 py-1">
+            <BtfLogo className="h-10 w-[160px]" />
+          </Link>
+          <button className="rounded-lg p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
+        </div>
+        <p className="mb-2 mt-9 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Workspace</p>
+        <nav aria-label="Main navigation" className="space-y-1">
+          {otherNavigation.slice(0, 2).map(({ label, icon: Icon }) => (
+            <button key={label} type="button" disabled className="flex min-h-10 w-full cursor-not-allowed items-center gap-3 rounded-xl px-3 text-left text-sm text-white/45" title={`${label} is not available yet`}>
+              <Icon size={17} /> {label}
+            </button>
+          ))}
+          <NavLink to="/admin/connect/overview" onClick={() => setMobileOpen(false)} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${isActive || location.pathname.startsWith("/admin/connect") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}>
+            <Users size={17} /> Connect <span className="ml-auto size-1.5 rounded-full bg-[#f0a000]" />
+          </NavLink>
+          {otherNavigation.slice(2).map(({ label, icon: Icon }) => (
+            <button key={label} type="button" disabled className="flex min-h-10 w-full cursor-not-allowed items-center gap-3 rounded-xl px-3 text-left text-sm text-white/45" title={`${label} is not available yet`}>
+              <Icon size={17} /> {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="mt-auto rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+          <div className="flex items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#6722a2] text-xs font-bold text-white">{initials}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{user.displayName}</span>
+              <span className="block truncate text-xs text-white/50">{user.role === "ADMIN" ? "Workspace admin" : "Staff member"}</span>
+            </span>
+            <button aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-white/65 hover:bg-white/10 hover:text-white" onClick={() => void signOut()}><LogOut size={16} /></button>
+          </div>
+        </div>
+      </aside>
+
+      {mobileOpen && <button className="fixed inset-0 z-30 bg-black/40 md:hidden" aria-label="Close navigation overlay" onClick={() => setMobileOpen(false)} />}
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center gap-3 border-b border-[#eeeae6] bg-[#faf9f6]/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+          <button className="rounded-lg p-2 text-slate-600 hover:bg-black/5 md:hidden" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={20} /></button>
+          <form className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-[380px]" onSubmit={submitSearch} role="search">
+            <Search size={17} className="shrink-0 text-slate-400" />
+            <input aria-label="Search staff and cards" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Search staff and cards…" value={search} onChange={(event) => setSearch(event.target.value)} />
+          </form>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <span className="hidden items-center gap-2 rounded-full border border-[#eeeae6] bg-white px-3 py-1.5 text-xs text-slate-600 sm:inline-flex"><span className="size-2 rounded-full bg-emerald-500" /> Admin session active</span>
+            <button className="rounded-full p-2 text-slate-500 hover:bg-black/5" aria-label="Notifications (coming soon)" title="Notifications coming soon" disabled><Bell size={18} /></button>
+            <a className="rounded-full p-2 text-slate-500 hover:bg-black/5" href="https://www.btfeducationalconsult.com/" target="_blank" rel="noreferrer" aria-label="BTF website and support"><CircleHelp size={18} /></a>
+            <div className="relative">
+              <button className="flex items-center gap-1 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6722a2]" aria-label="Open account menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>
+                <span className="grid size-9 place-items-center rounded-full bg-[#6722a2] text-xs font-bold text-white">{initials}</span><ChevronDown size={14} className="hidden text-slate-500 sm:block" />
+              </button>
+              {profileOpen && <div className="absolute right-0 top-12 z-30 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                <p className="truncate text-sm font-semibold">{user.displayName}</p><p className="truncate text-xs text-slate-500">{user.email}</p>
+                <button className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-700 hover:bg-slate-50" onClick={() => void signOut()}><LogOut size={15} /> Sign out</button>
+              </div>}
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-[1600px] px-4 pb-10 sm:px-6 lg:px-8">
+          <nav aria-label="Connect sections" className="-mx-4 flex h-[52px] overflow-x-auto border-b border-[#eeeae6] px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+            {tabs.map((tab) => <NavLink key={tab.to} to={tab.to} onClick={() => { setMobileOpen(false); setProfileOpen(false); }} className={({ isActive }) => `flex h-full shrink-0 items-center border-b-2 px-3 text-sm transition ${isActive ? "border-[#6722a2] font-semibold text-[#6722a2]" : "border-transparent text-slate-500 hover:text-slate-900"}`}>{tab.label}</NavLink>)}
+          </nav>
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}
