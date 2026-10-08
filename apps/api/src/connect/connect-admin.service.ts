@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { CardStatus, TrackingSource } from "../generated/prisma/client.js";
+import { CardStatus, LeadStatus, TrackingSource } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
   CreateCardDto,
   CreateStaffProfileDto,
+  ListLeadsQueryDto,
   UpdateCardStatusDto,
+  UpdateLeadStatusDto,
   UpdateStaffProfileDto,
 } from "./connect-admin.dto.js";
 
@@ -38,6 +40,47 @@ export class ConnectAdminService {
         })),
       })),
     }));
+  }
+
+  async listLeads(query: ListLeadsQueryDto) {
+    const where = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { fullName: { contains: query.search, mode: "insensitive" as const } },
+              { email: { contains: query.search, mode: "insensitive" as const } },
+              { phone: { contains: query.search } },
+              { message: { contains: query.search, mode: "insensitive" as const } },
+            ],
+          }
+        : {}),
+    };
+    const skip = (query.page - 1) * query.limit;
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.lead.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take: query.limit,
+        include: this.leadAdminInclude(),
+      }),
+      this.prisma.lead.count({ where }),
+    ]);
+
+    return { data, total, page: query.page, limit: query.limit, pageCount: Math.ceil(total / query.limit) };
+  }
+
+  async getLead(id: string) {
+    const lead = await this.prisma.lead.findUnique({ where: { id }, include: this.leadAdminInclude() });
+    if (!lead) throw new NotFoundException("Lead not found.");
+    return lead;
+  }
+
+  async updateLeadStatus(id: string, dto: UpdateLeadStatusDto) {
+    const existing = await this.prisma.lead.findUnique({ where: { id }, select: { id: true } });
+    if (!existing) throw new NotFoundException("Lead not found.");
+    return this.prisma.lead.update({ where: { id }, data: { status: dto.status as LeadStatus }, include: this.leadAdminInclude() });
   }
 
   async createStaff(dto: CreateStaffProfileDto) {
@@ -132,5 +175,19 @@ export class ConnectAdminService {
 
   private linkUrl(token: string): string {
     return `${this.publicBaseUrl}/c/${token}`;
+  }
+
+  private leadAdminInclude() {
+    return {
+      staffProfile: { select: { id: true, fullName: true, jobTitle: true } },
+      event: { select: { id: true, name: true, startsAt: true } },
+      trackingLink: {
+        select: {
+          id: true,
+          source: true,
+          card: { select: { id: true, serialNumber: true } },
+        },
+      },
+    } as const;
   }
 }

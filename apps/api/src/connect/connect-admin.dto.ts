@@ -3,13 +3,16 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsUrl,
   MaxLength,
+  Max,
+  Min,
   MinLength,
 } from "class-validator";
-import { CardStatus } from "../generated/prisma/client.js";
+import { CardStatus, LeadStatus } from "../generated/prisma/client.js";
 
 function trimIfString(value: unknown): unknown {
   return typeof value === "string" ? value.trim() : value;
@@ -120,4 +123,34 @@ export class CreateCardDto {
 export class UpdateCardStatusDto {
   @IsEnum(CardStatus)
   status!: CardStatus;
+}
+
+export class ListLeadsQueryDto {
+  @IsOptional()
+  @IsEnum(LeadStatus)
+  status?: LeadStatus;
+
+  @IsOptional()
+  @Transform(({ value }) => trimIfString(value))
+  @IsString()
+  @MaxLength(160)
+  search?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => Number(value ?? 1))
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @IsOptional()
+  @Transform(({ value }) => Number(value ?? 25))
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 25;
+}
+
+export class UpdateLeadStatusDto {
+  @IsEnum(LeadStatus)
+  status!: LeadStatus;
 }

@@ -48,7 +48,7 @@ export function ConnectLayout() {
   const initials = user.displayName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "B";
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] text-[#211e24] md:flex">
+    <div className="min-h-screen bg-[#faf9f6] text-[#211e24] md:flex ">
       <aside className={`${mobileOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-[270px] flex-col bg-[#19171c] px-4 py-5 text-white md:sticky md:top-0 md:flex md:h-screen md:shrink-0`}>
         <div className="flex items-center justify-between px-1">
           <Link to="/admin/connect/overview" aria-label="BTF Connect overview" className="rounded-lg bg-white px-2 py-1">
