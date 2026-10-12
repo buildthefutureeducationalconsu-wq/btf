@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { CardStatus, ConnectEventStatus, LeadStatus, Prisma, TrackingSource } from "../generated/prisma/client.js";
+import { CardStatus, ConnectEventStatus, InteractionType, LeadStatus, Prisma, TrackingSource } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { GoogleCalendarService } from "./google-calendar.service.js";
 import {
@@ -40,6 +40,37 @@ export class ConnectAdminService {
       include: eventAdminInclude,
     });
     return events.map((event) => this.serializeEvent(event));
+  }
+
+  async getAnalytics() {
+    const [grouped, totalInteractions, recentActivity, totalLeads, nfcTaps, qrScans] = await Promise.all([
+      this.prisma.interactionEvent.groupBy({ by: ["type"], _count: { _all: true } }),
+      this.prisma.interactionEvent.count(),
+      this.prisma.interactionEvent.findMany({
+        orderBy: { occurredAt: "desc" },
+        take: 12,
+        include: {
+          staffProfile: { select: { id: true, fullName: true, jobTitle: true } },
+          event: { select: { id: true, name: true } },
+          trackingLink: { select: { source: true, card: { select: { serialNumber: true } } } },
+        },
+      }),
+      this.prisma.lead.count(),
+      this.prisma.interactionEvent.count({ where: { type: InteractionType.LINK_OPEN, trackingLink: { is: { source: TrackingSource.NFC } } } }),
+      this.prisma.interactionEvent.count({ where: { type: InteractionType.LINK_OPEN, trackingLink: { is: { source: TrackingSource.QR } } } }),
+    ]);
+
+    const byType = Object.fromEntries(grouped.map((item) => [item.type, item._count._all]));
+    return {
+      totalInteractions,
+      totalLeads,
+      scansAndTaps: byType[InteractionType.LINK_OPEN] ?? 0,
+      nfcTaps,
+      qrScans,
+      profileViews: byType[InteractionType.PROFILE_VIEW] ?? 0,
+      byType,
+      recentActivity,
+    };
   }
 
   async getEvent(id: string) {

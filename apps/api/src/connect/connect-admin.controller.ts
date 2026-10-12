@@ -22,6 +22,12 @@ export class ConnectAdminController {
     return this.connectAdminService.listStaff();
   }
 
+  @Get("analytics")
+  @Header("Cache-Control", "no-store")
+  getAnalytics() {
+    return this.connectAdminService.getAnalytics();
+  }
+
   @Get("leads")
   @Header("Cache-Control", "no-store")
   listLeads(@Query() query: ListLeadsQueryDto) {
