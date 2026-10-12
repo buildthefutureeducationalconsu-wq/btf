@@ -4,7 +4,7 @@ import { CalendarSyncStatus, ConnectEventStatus } from "../generated/prisma/clie
 import { PrismaService } from "../prisma/prisma.service.js";
 
 const connectionId = "primary";
-const googleScope = "https://www.googleapis.com/auth/calendar.events.owned";
+const googleScope = "https://www.googleapis.com/auth/calendar.events";
 const googleCalendarApi = "https://www.googleapis.com/calendar/v3";
 
 type GoogleEvent = {

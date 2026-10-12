@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CalendarDays, Check, Copy, ExternalLink, Link2, LoaderCircle, MapPin, Plus, QrCode, RefreshCw, Unlink, Users, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { CalendarDays, Check, Copy, ExternalLink, Link2, List, LoaderCircle, MapPin, Plus, QrCode, RefreshCw, Unlink, Users, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { requestApi } from "../../lib/api.js";
+const ConnectEventsCalendar = lazy(() => import("../ConnectEventsCalendar.js").then((module) => ({ default: module.ConnectEventsCalendar })));
+import { CalendarWithTime } from "../calendar/ui/calendar.js";
+import type { IEvent } from "../calendar/core/interfaces.js";
 import type { AdminStaff } from "../types.js";
 
 type EventStatus = "PLANNED" | "ACTIVE" | "COMPLETED" | "CANCELLED";
@@ -39,6 +42,7 @@ export function ConnectEventsPage() {
   const [calendarIdInput, setCalendarIdInput] = useState("primary");
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [calendarMessage, setCalendarMessage] = useState("");
+  const [displayMode, setDisplayMode] = useState<"list" | "calendar">("list");
 
   const loadData = useCallback(async () => {
     setError("");
@@ -159,13 +163,46 @@ export function ConnectEventsPage() {
     }
   }
 
+  async function saveCalendarEvent(event: IEvent, isNew: boolean): Promise<IEvent> {
+    const payload = {
+      name: event.title,
+      description: event.description || null,
+      location: event.location || null,
+      startsAt: event.startDate,
+      endsAt: event.endDate,
+      staffProfileIds: event.staffProfileIds ?? [],
+    };
+    const saved = await requestApi<ConnectEvent>(isNew ? "/connect/admin/events" : `/connect/admin/events/${event.id}`, {
+      method: isNew ? "POST" : "PATCH",
+      body: JSON.stringify(payload),
+    });
+    await loadData();
+    const assigned = saved.staff;
+    return {
+      ...event,
+      id: saved.id,
+      title: saved.name,
+      startDate: saved.startsAt,
+      endDate: saved.endsAt ?? event.endDate,
+      description: saved.description ?? "",
+      location: saved.location ?? "",
+      staffProfileIds: assigned.map((member) => member.id),
+      user: assigned[0] ? { id: assigned[0].id, name: assigned[0].fullName, picturePath: null } : { id: "", name: "Unassigned", picturePath: null },
+    };
+  }
+
+  async function cancelCalendarEvent(id: string): Promise<void> {
+    await requestApi(`/connect/admin/events/${id}`, { method: "PATCH", body: JSON.stringify({ status: "CANCELLED" }) });
+    await loadData();
+  }
+
   const upcoming = events.filter((event) => event.status === "ACTIVE" || (event.status === "PLANNED" && new Date(event.startsAt).getTime() >= Date.now())).length;
 
   return (
     <section className="py-7">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Connect workspace</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Events</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Create seminars and fairs, assign staff, and give each staff member a separate event QR campaign link.</p></div>
-        <div className="flex items-center gap-2"><span className="rounded-xl border border-[#eeeae6] bg-white px-3.5 py-2 text-xs text-slate-600">{loading ? "—" : `${upcoming} upcoming`}</span><button onClick={() => setEditing("new")} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#f0a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={16} /> Create event</button></div>
+        <div className="flex items-center gap-2"><span className="rounded-xl border border-[#eeeae6] bg-white px-3.5 py-2 text-xs text-slate-600">{loading ? "—" : `${upcoming} upcoming`}</span><div className="inline-flex rounded-xl border border-[#eeeae6] bg-white p-1"><button aria-pressed={displayMode === "list"} onClick={() => setDisplayMode("list")} className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ${displayMode === "list" ? "bg-[#f3e9fb] text-[#6722a2]" : "text-slate-600"}`}><List size={14} /> List</button><button aria-pressed={displayMode === "calendar"} onClick={() => setDisplayMode("calendar")} className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ${displayMode === "calendar" ? "bg-[#f3e9fb] text-[#6722a2]" : "text-slate-600"}`}><CalendarDays size={14} /> Calendar</button></div><button onClick={() => setEditing("new")} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#f0a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={16} /> Create event</button></div>
       </header>
 
       <section className="mt-5 rounded-2xl border border-[#efebe7] bg-white p-4 sm:p-5" aria-labelledby="google-calendar-title">
@@ -194,7 +231,7 @@ export function ConnectEventsPage() {
       </section>
 
       {error && !editing && <p className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">{error}</p>}
-      {loading ? <div className="mt-6 rounded-2xl border border-[#efebe7] bg-white p-7 text-sm text-slate-500">Loading events…</div> : events.length === 0 ? (
+      {displayMode === "calendar" && !loading ? <div className="mt-6"><Suspense fallback={<div className="rounded-2xl border border-[#efebe7] bg-white p-7 text-sm text-slate-500">Loading calendar…</div>}><ConnectEventsCalendar events={events} staff={staff} onCreate={(event) => saveCalendarEvent(event, true)} onUpdate={(event) => saveCalendarEvent(event, false)} onCancel={cancelCalendarEvent} /></Suspense></div> : loading ? <div className="mt-6 rounded-2xl border border-[#efebe7] bg-white p-7 text-sm text-slate-500">Loading events…</div> : events.length === 0 ? (
         <div className="mt-6 grid min-h-64 place-items-center rounded-2xl border border-dashed border-[#d8c3e9] bg-white px-6 text-center"><div><span className="mx-auto grid size-11 place-items-center rounded-xl bg-[#f2e8fb] text-[#6722a2]"><CalendarDays size={20} /></span><h2 className="mt-3 font-semibold">No events created yet</h2><p className="mt-1 max-w-md text-sm leading-5 text-slate-500">Create the seminar or fair, choose the staff attending, and Connect will create trackable QR links for each person.</p><button onClick={() => setEditing("new")} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white"><Plus size={15} /> Create your first event</button></div></div>
       ) : <div className="mt-6 space-y-4">{events.map((event) => <EventCard key={event.id} event={event} onEdit={() => setEditing(event)} onStatus={(status) => void changeStatus(event, status)} />)}</div>}
 
@@ -207,18 +244,20 @@ type EventFormPayload = { name: string; description?: string | null; location?: 
 
 function EventDialog({ event, staff, saving, error, onClose, onSave }: { event: ConnectEvent | null; staff: EventStaff[]; saving: boolean; error: string; onClose: () => void; onSave: (payload: EventFormPayload) => void }) {
   const [selectedStaff, setSelectedStaff] = useState<string[]>(event?.staff.map((member) => member.id) ?? []);
+  const [startsAt, setStartsAt] = useState<Date>(() => (event?.startsAt ? new Date(event.startsAt) : new Date()));
+  const [endsAt, setEndsAt] = useState<Date | null>(() =>
+    event?.endsAt ? new Date(event.endsAt) : new Date(Date.now() + 60 * 60 * 1000)
+  );
 
   function submit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     const values = new FormData(formEvent.currentTarget);
-    const startsAt = String(values.get("startsAt") ?? "");
-    const endsAt = String(values.get("endsAt") ?? "");
     onSave({
       name: String(values.get("name") ?? "").trim(),
       description: String(values.get("description") ?? "").trim() || (event ? null : undefined),
       location: String(values.get("location") ?? "").trim() || (event ? null : undefined),
-      startsAt: new Date(startsAt).toISOString(),
-      ...(endsAt ? { endsAt: new Date(endsAt).toISOString() } : event ? { endsAt: null } : {}),
+      startsAt: startsAt.toISOString(),
+      ...(endsAt ? { endsAt: endsAt.toISOString() } : event ? { endsAt: null } : {}),
       staffProfileIds: selectedStaff,
     });
   }
@@ -228,8 +267,17 @@ function EventDialog({ event, staff, saving, error, onClose, onSave }: { event: 
       <header className="flex items-start justify-between gap-4"><div><h2 id="event-dialog-title" className="text-xl font-bold">{event ? "Edit event" : "Create event"}</h2><p className="mt-1 text-sm text-slate-500">Assigned staff receive individual QR links tied to this event.</p></div><button aria-label="Close dialog" disabled={saving} className="rounded-lg p-2 hover:bg-slate-100" onClick={onClose}><X size={18} /></button></header>
       <form className="mt-5 grid gap-4 sm:grid-cols-2" onSubmit={submit}>
         <label className="text-sm font-medium sm:col-span-2">Event name<input className="form-input" name="name" defaultValue={event?.name ?? ""} required minLength={2} maxLength={200} placeholder="BTF Education Seminar" /></label>
-        <label className="text-sm font-medium">Starts<input className="form-input" name="startsAt" type="datetime-local" defaultValue={event ? toLocalDateTime(event.startsAt) : ""} required /></label>
-        <label className="text-sm font-medium">Ends (optional)<input className="form-input" name="endsAt" type="datetime-local" defaultValue={event?.endsAt ? toLocalDateTime(event.endsAt) : ""} /></label>
+        <div className="sm:col-span-2 flex flex-col gap-1.5">
+          <span className="text-sm font-medium">Event Date &amp; Time</span>
+          <CalendarWithTime
+            startDate={startsAt}
+            endDate={endsAt}
+            onChange={({ startsAt: nextStart, endsAt: nextEnd }) => {
+              setStartsAt(nextStart);
+              setEndsAt(nextEnd);
+            }}
+          />
+        </div>
         <label className="text-sm font-medium sm:col-span-2">Location<input className="form-input" name="location" defaultValue={event?.location ?? ""} maxLength={300} placeholder="Accra City Hall & Online" /></label>
         <label className="text-sm font-medium sm:col-span-2">Description<textarea className="form-input min-h-20 resize-y" name="description" defaultValue={event?.description ?? ""} maxLength={1000} /></label>
         <fieldset className="sm:col-span-2"><legend className="text-sm font-semibold">Assign active staff</legend><p className="mt-1 text-xs text-slate-500">Each selected person gets their own event QR. Their regular card links stay unchanged.</p><div className="mt-3 grid max-h-48 gap-2 overflow-y-auto rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
@@ -256,11 +304,6 @@ function EventCard({ event, onEdit, onStatus }: { event: ConnectEvent; onEdit: (
   </article>;
 }
 
-function toLocalDateTime(value: string): string {
-  const date = new Date(value);
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 16);
-}
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
