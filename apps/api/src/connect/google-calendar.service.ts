@@ -131,7 +131,18 @@ export class GoogleCalendarService {
   }
 
   async syncEvent(eventId: string) {
-    const event = await this.prisma.connectEvent.findUnique({ where: { id: eventId } });
+    const event = await this.prisma.connectEvent.findUnique({
+      where: { id: eventId },
+      include: {
+        staff: {
+          include: {
+            staffProfile: {
+              select: { fullName: true, email: true },
+            },
+          },
+        },
+      },
+    });
     if (!event) return;
     const connection = await this.prisma.googleCalendarConnection.findUnique({ where: { id: connectionId } });
     if (!connection?.refreshTokenEncrypted) {
@@ -196,8 +207,22 @@ export class GoogleCalendarService {
     return { total: events.length, synced, errors };
   }
 
-  private toGoogleEvent(event: { id: string; name: string; description: string | null; location: string | null; startsAt: Date; endsAt: Date | null; status: ConnectEventStatus }) {
+  private toGoogleEvent(event: {
+    id: string;
+    name: string;
+    description: string | null;
+    location: string | null;
+    startsAt: Date;
+    endsAt: Date | null;
+    status: ConnectEventStatus;
+    staff?: Array<{ staffProfile: { fullName: string; email: string | null } }>;
+  }) {
     const end = event.endsAt ?? new Date(event.startsAt.getTime() + 60 * 60_000);
+    const attendees = (event.staff ?? [])
+      .map((s) => s.staffProfile.email?.trim())
+      .filter((email): email is string => Boolean(email && email.includes("@")))
+      .map((email) => ({ email }));
+
     return {
       id: `btf${event.id.replaceAll("-", "")}`,
       summary: event.name,
@@ -207,6 +232,10 @@ export class GoogleCalendarService {
       end: { dateTime: end.toISOString() },
       status: event.status === ConnectEventStatus.CANCELLED ? "cancelled" : "confirmed",
       extendedProperties: { private: { btfConnectEventId: event.id } },
+      ...(attendees.length > 0 ? { attendees } : {}),
+      reminders: {
+        useDefault: true,
+      },
     };
   }
 
@@ -234,7 +263,7 @@ export class GoogleCalendarService {
   private async googleRequest<T = unknown>(accessToken: string, calendarId: string, eventId: string, method: string, body?: object): Promise<T> {
     const base = `${googleCalendarApi}/calendars/${encodeURIComponent(calendarId)}/events`;
     const url = method === "POST" ? base : `${base}/${encodeURIComponent(eventId)}`;
-    const response = await fetch(`${url}${method === "DELETE" || method === "PATCH" || method === "POST" ? "?sendUpdates=none" : ""}`, {
+    const response = await fetch(`${url}${method === "DELETE" || method === "PATCH" || method === "POST" ? "?sendUpdates=all" : ""}`, {
       method,
       headers: { Authorization: `Bearer ${accessToken}`, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),

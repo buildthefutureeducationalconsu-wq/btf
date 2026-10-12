@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConnectEventStatus, InteractionType, LeadInterest } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { MailService } from "../mail/mail.service.js";
 import { CreateLeadDto } from "./connect.dto.js";
 
 const allowedPublicInteractions = new Set<InteractionType>([
@@ -14,7 +15,10 @@ const allowedPublicInteractions = new Set<InteractionType>([
 
 @Injectable()
 export class ConnectService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
 
   async resolveLink(token: string) {
     const { link, profile } = await this.findActiveLink(token);
@@ -104,6 +108,22 @@ export class ConnectService {
 
       return created;
     });
+
+    const emailData = {
+      id: lead.id,
+      fullName: dto.fullName,
+      email: dto.email || null,
+      phone: dto.phone || null,
+      interest: dto.interest,
+      message: dto.message || null,
+      staffName: profile?.fullName,
+      staffEmail: profile?.email,
+      eventName: link.event?.name,
+      source: link.source,
+    };
+
+    void this.mailService.sendNewLeadAlert(emailData).catch(() => undefined);
+    void this.mailService.sendLeadAutoReply(emailData).catch(() => undefined);
 
     return { id: lead.id, status: "received" as const };
   }
