@@ -3,6 +3,7 @@ import { CalendarProvider } from "./calendar/core/contexts/calendar-context";
 import { DndProvider } from "./calendar/core/contexts/dnd-context";
 import { CalendarHeader } from "./calendar/core/header/calendar-header";
 import { Toaster } from "./calendar/ui/sonner";
+import { cleanEventDescription, extractEventColor } from "./calendar/core/constants.js";
 import type { IEvent, IUser } from "./calendar/core/interfaces";
 import type { TEventColor } from "./calendar/core/types";
 import type { AdminStaff } from "./types.js";
@@ -25,13 +26,14 @@ export function toCalendarEvent(event: CalendarApiEvent): IEvent {
   const assignments = event.staff;
   const start = new Date(event.startsAt);
   const end = event.endsAt ? new Date(event.endsAt) : new Date(start.getTime() + 60 * 60 * 1000);
-  const color: TEventColor = event.status === "ACTIVE" ? "green" : event.status === "COMPLETED" ? "blue" : "purple";
+  const color: TEventColor = extractEventColor(event.description, event.status);
+  const description = cleanEventDescription(event.description);
   return {
     id: event.id,
     title: event.name,
     startDate: start.toISOString(),
     endDate: end.toISOString(),
-    description: event.description ?? "",
+    description,
     location: event.location ?? "",
     color,
     staffProfileIds: assignments.map((staffer) => staffer.id),

@@ -17,6 +17,8 @@ import { ScrollArea } from "@/connect/calendar/ui/scroll-area";
 import { useCalendar } from "@/connect/calendar/core/contexts/calendar-context";
 import { AddEditEventDialog } from "@/connect/calendar/core/dialogs/add-edit-event-dialog";
 import { formatTime } from "@/connect/calendar/core/helpers";
+import { EVENT_STAGES, cleanEventDescription } from "@/connect/calendar/core/constants";
+import { cn } from "@/connect/calendar/utils";
 import type { IEvent } from "@/connect/calendar/core/interfaces";
 
 interface IProps {
@@ -43,7 +45,25 @@ export function EventDetailsDialog({ event, children }: IProps) {
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{event.title}</DialogTitle>
+          <div className="flex flex-col gap-1.5">
+            <DialogTitle>{event.title}</DialogTitle>
+            {EVENT_STAGES[event.color] && (
+              <span
+                className={cn(
+                  "inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                  EVENT_STAGES[event.color].badgeClass,
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-2 rounded-full shrink-0",
+                    EVENT_STAGES[event.color].dotClass,
+                  )}
+                />
+                {EVENT_STAGES[event.color].label}
+              </span>
+            )}
+          </div>
         </DialogHeader>
 
         <ScrollArea className="max-h-[80vh]">
@@ -85,15 +105,17 @@ export function EventDetailsDialog({ event, children }: IProps) {
               </div>
             </div>
 
-            <div className="flex items-start gap-2">
-              <Text className="mt-1 size-4 shrink-0 text-muted-foreground" />
-              <div>
-                <p className="text-sm font-medium">Description</p>
-                <p className="text-sm text-muted-foreground">
-                  {event.description}
-                </p>
+            {cleanEventDescription(event.description) && (
+              <div className="flex items-start gap-2">
+                <Text className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                <div>
+                  <p className="text-sm font-medium">Description</p>
+                  <p className="text-sm text-muted-foreground whitespace-pre-line">
+                    {cleanEventDescription(event.description)}
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </ScrollArea>
         <div className="flex justify-end gap-2">

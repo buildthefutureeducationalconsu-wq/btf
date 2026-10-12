@@ -4,7 +4,9 @@ import { QRCodeSVG } from "qrcode.react";
 import { requestApi } from "../../lib/api.js";
 const ConnectEventsCalendar = lazy(() => import("../ConnectEventsCalendar.js").then((module) => ({ default: module.ConnectEventsCalendar })));
 import { CalendarWithTime } from "../calendar/ui/calendar.js";
+import { COLORS, EVENT_STAGES, cleanEventDescription, extractEventColor, tagEventDescription } from "../calendar/core/constants.js";
 import type { IEvent } from "../calendar/core/interfaces.js";
+import type { TEventColor } from "../calendar/core/types.js";
 import type { AdminStaff } from "../types.js";
 
 type EventStatus = "PLANNED" | "ACTIVE" | "COMPLETED" | "CANCELLED";
@@ -164,9 +166,14 @@ export function ConnectEventsPage() {
   }
 
   async function saveCalendarEvent(event: IEvent, isNew: boolean): Promise<IEvent> {
+    const rawDesc = cleanEventDescription(event.description);
+    const taggedDescription = event.color
+      ? tagEventDescription(rawDesc, event.color)
+      : (rawDesc || null);
+
     const payload = {
       name: event.title,
-      description: event.description || null,
+      description: taggedDescription,
       location: event.location || null,
       startsAt: event.startDate,
       endsAt: event.endDate,
@@ -184,7 +191,8 @@ export function ConnectEventsPage() {
       title: saved.name,
       startDate: saved.startsAt,
       endDate: saved.endsAt ?? event.endDate,
-      description: saved.description ?? "",
+      description: cleanEventDescription(saved.description),
+      color: extractEventColor(saved.description, saved.status),
       location: saved.location ?? "",
       staffProfileIds: assigned.map((member) => member.id),
       user: assigned[0] ? { id: assigned[0].id, name: assigned[0].fullName, picturePath: null } : { id: "", name: "Unassigned", picturePath: null },
@@ -248,13 +256,16 @@ function EventDialog({ event, staff, saving, error, onClose, onSave }: { event: 
   const [endsAt, setEndsAt] = useState<Date | null>(() =>
     event?.endsAt ? new Date(event.endsAt) : new Date(Date.now() + 60 * 60 * 1000)
   );
+  const [stageColor, setStageColor] = useState<TEventColor>(() => extractEventColor(event?.description, event?.status));
 
   function submit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     const values = new FormData(formEvent.currentTarget);
+    const rawDesc = String(values.get("description") ?? "").trim();
+    const taggedDesc = tagEventDescription(rawDesc, stageColor);
     onSave({
       name: String(values.get("name") ?? "").trim(),
-      description: String(values.get("description") ?? "").trim() || (event ? null : undefined),
+      description: taggedDesc || (event ? null : undefined),
       location: String(values.get("location") ?? "").trim() || (event ? null : undefined),
       startsAt: startsAt.toISOString(),
       ...(endsAt ? { endsAt: endsAt.toISOString() } : event ? { endsAt: null } : {}),
@@ -267,6 +278,33 @@ function EventDialog({ event, staff, saving, error, onClose, onSave }: { event: 
       <header className="flex items-start justify-between gap-4"><div><h2 id="event-dialog-title" className="text-xl font-bold">{event ? "Edit event" : "Create event"}</h2><p className="mt-1 text-sm text-slate-500">Assigned staff receive individual QR links tied to this event.</p></div><button aria-label="Close dialog" disabled={saving} className="rounded-lg p-2 hover:bg-slate-100" onClick={onClose}><X size={18} /></button></header>
       <form className="mt-5 grid gap-4 sm:grid-cols-2" onSubmit={submit}>
         <label className="text-sm font-medium sm:col-span-2">Event name<input className="form-input" name="name" defaultValue={event?.name ?? ""} required minLength={2} maxLength={200} placeholder="BTF Education Seminar" /></label>
+        <div className="sm:col-span-2">
+          <label className="text-sm font-medium text-slate-800">Priority Stage</label>
+          <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {COLORS.map((c) => {
+              const stage = EVENT_STAGES[c];
+              const isSelected = stageColor === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setStageColor(c)}
+                  className={`flex items-start gap-2 rounded-xl border p-2.5 text-left transition-all ${
+                    isSelected
+                      ? `${stage.badgeClass} ring-2 ring-[#6722a2]/40 font-semibold shadow-sm`
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className={`size-2.5 rounded-full shrink-0 mt-0.5 ${stage.dotClass}`} />
+                  <div className="min-w-0">
+                    <span className="block text-xs font-semibold leading-tight">{stage.label}</span>
+                    <span className="block text-[10px] text-slate-500 leading-tight truncate">{stage.shortLabel}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="sm:col-span-2 flex flex-col gap-1.5">
           <span className="text-sm font-medium">Event Date &amp; Time</span>
           <CalendarWithTime
@@ -279,7 +317,7 @@ function EventDialog({ event, staff, saving, error, onClose, onSave }: { event: 
           />
         </div>
         <label className="text-sm font-medium sm:col-span-2">Location<input className="form-input" name="location" defaultValue={event?.location ?? ""} maxLength={300} placeholder="Accra City Hall & Online" /></label>
-        <label className="text-sm font-medium sm:col-span-2">Description<textarea className="form-input min-h-20 resize-y" name="description" defaultValue={event?.description ?? ""} maxLength={1000} /></label>
+        <label className="text-sm font-medium sm:col-span-2">Description<textarea className="form-input min-h-20 resize-y" name="description" defaultValue={cleanEventDescription(event?.description)} maxLength={1000} /></label>
         <fieldset className="sm:col-span-2"><legend className="text-sm font-semibold">Assign active staff</legend><p className="mt-1 text-xs text-slate-500">Each selected person gets their own event QR. Their regular card links stay unchanged.</p><div className="mt-3 grid max-h-48 gap-2 overflow-y-auto rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
           {staff.filter((member) => member.isActive || selectedStaff.includes(member.id)).length === 0 ? <p className="p-2 text-sm text-slate-500">Create active staff profiles before assigning event QR links.</p> : staff.filter((member) => member.isActive || selectedStaff.includes(member.id)).map((member) => <label key={member.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50"><input type="checkbox" className="size-4 accent-[#6722a2]" checked={selectedStaff.includes(member.id)} onChange={(changeEvent) => setSelectedStaff((current) => changeEvent.target.checked ? [...current, member.id] : current.filter((id) => id !== member.id))} /><span><span className="block text-sm font-medium">{member.fullName}{!member.isActive && <span className="ml-2 text-xs font-normal text-slate-400">Inactive</span>}</span><span className="block text-xs text-slate-500">{member.jobTitle}</span></span></label>)}
         </div></fieldset>
@@ -292,9 +330,21 @@ function EventDialog({ event, staff, saving, error, onClose, onSave }: { event: 
 
 function EventCard({ event, onEdit, onStatus }: { event: ConnectEvent; onEdit: () => void; onStatus: (status: EventStatus) => void }) {
   const effectiveLinks = event.campaignLinks.filter((link) => link.isActive && link.staffProfile?.isActive !== false && event.status !== "CANCELLED");
+  const stageColor = extractEventColor(event.description, event.status);
+  const stage = EVENT_STAGES[stageColor];
+  const cleanDesc = cleanEventDescription(event.description);
   return <article className="rounded-2xl border border-[#efebe7] bg-white p-5 sm:p-6">
-    <header className="flex flex-wrap items-start justify-between gap-4"><div className="flex min-w-0 items-start gap-3"><span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#f3e9fb] text-[#6722a2]"><CalendarDays size={20} /></span><div className="min-w-0"><h2 className="text-lg font-bold">{event.name}</h2><p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"><span>{formatDate(event.startsAt)}{event.endsAt ? ` – ${formatDate(event.endsAt)}` : ""}</span>{event.location && <span className="inline-flex items-center gap-1"><MapPin size={13} />{event.location}</span>}</p>{event.description && <p className="mt-2 max-w-3xl text-sm leading-5 text-slate-600">{event.description}</p>}</div></div>
-      <div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${event.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : event.status === "CANCELLED" ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-600"}`}>{statusNames[event.status]}</span><button className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50" onClick={onEdit}>Edit</button></div>
+    <header className="flex flex-wrap items-start justify-between gap-4"><div className="flex min-w-0 items-start gap-3"><span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#f3e9fb] text-[#6722a2]"><CalendarDays size={20} /></span><div className="min-w-0"><h2 className="text-lg font-bold">{event.name}</h2><p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"><span>{formatDate(event.startsAt)}{event.endsAt ? ` – ${formatDate(event.endsAt)}` : ""}</span>{event.location && <span className="inline-flex items-center gap-1"><MapPin size={13} />{event.location}</span>}</p>{cleanDesc && <p className="mt-2 max-w-3xl text-sm leading-5 text-slate-600">{cleanDesc}</p>}</div></div>
+      <div className="flex flex-wrap items-center gap-2">
+        {stage && (
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${stage.badgeClass}`}>
+            <span className={`size-1.5 rounded-full ${stage.dotClass}`} />
+            {stage.label}
+          </span>
+        )}
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${event.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : event.status === "CANCELLED" ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-600"}`}>{statusNames[event.status]}</span>
+        <button className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50" onClick={onEdit}>Edit</button>
+      </div>
     </header>
     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><div className="flex flex-wrap gap-4 text-xs text-slate-500"><span className="inline-flex items-center gap-1.5"><Users size={14} /> {event.staff.length} assigned</span><span>{event._count.interactions} interactions</span><span>{event._count.leads} leads</span><span className="inline-flex items-center gap-1.5"><QrCode size={14} /> {effectiveLinks.length} active event QR{effectiveLinks.length === 1 ? "" : "s"}</span></div><label className="flex items-center gap-2 text-xs text-slate-500">Status<select className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800" value={event.status} onChange={(changeEvent) => onStatus(changeEvent.target.value as EventStatus)}>{statuses.map((status) => <option key={status} value={status}>{statusNames[status]}</option>)}</select></label></div>
     {event.calendarSyncStatus === "SYNCED" && <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700"><Check size={13} /> Google Calendar synced{event.calendarSyncedAt ? ` · ${formatDate(event.calendarSyncedAt)}` : ""}</p>}

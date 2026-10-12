@@ -32,7 +32,8 @@ import {
   SelectValue,
 } from "@/connect/calendar/ui/select";
 import { Textarea } from "@/connect/calendar/ui/textarea";
-import { COLORS } from "@/connect/calendar/core/constants";
+import { COLORS, EVENT_STAGES } from "@/connect/calendar/core/constants";
+import { cn } from "@/connect/calendar/utils";
 import { useCalendar } from "@/connect/calendar/core/contexts/calendar-context";
 import { useDisclosure } from "@/connect/calendar/core/hooks";
 import type { IEvent } from "@/connect/calendar/core/interfaces";
@@ -186,35 +187,65 @@ export function AddEditEventDialog({
             <FormField
               control={form.control}
               name="color"
-              render={({ field, fieldState }) => (
-                <FormItem>
-                  <FormLabel className="required">Variant</FormLabel>
-                  <FormControl>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger
-                        className={`w-full ${
-                          fieldState.invalid ? "border-red-500" : ""
-                        }`}
-                      >
-                        <SelectValue placeholder="Select a variant" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {COLORS.map((color) => (
-                          <SelectItem value={color} key={color}>
-                            <div className="flex items-center gap-2">
-                              <div
-                                className={`size-3.5 rounded-full bg-${color}-600 dark:bg-${color}-700`}
-                              />
-                              {color}
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
+              render={({ field, fieldState }) => {
+                const selectedStage = field.value ? EVENT_STAGES[field.value] : null;
+                return (
+                  <FormItem>
+                    <FormLabel className="required">Priority Stage</FormLabel>
+                    <FormControl>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <SelectTrigger
+                          className={`w-full ${
+                            fieldState.invalid ? "border-red-500" : ""
+                          }`}
+                        >
+                          <SelectValue placeholder="Select priority stage">
+                            {selectedStage && (
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={cn(
+                                    "size-2.5 rounded-full shrink-0",
+                                    selectedStage.dotClass,
+                                  )}
+                                />
+                                <span className="font-medium text-slate-800">
+                                  {selectedStage.label}
+                                </span>
+                              </div>
+                            )}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {COLORS.map((color) => {
+                            const stage = EVENT_STAGES[color];
+                            return (
+                              <SelectItem value={color} key={color}>
+                                <div className="flex items-center gap-2.5 py-1">
+                                  <span
+                                    className={cn(
+                                      "size-3 rounded-full shrink-0",
+                                      stage.dotClass,
+                                    )}
+                                  />
+                                  <div className="flex flex-col text-left">
+                                    <span className="font-semibold text-xs leading-tight text-slate-900">
+                                      {stage.label}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground leading-tight">
+                                      {stage.description}
+                                    </span>
+                                  </div>
+                                </div>
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                );
+              }}
             />
             <FormField
               control={form.control}
