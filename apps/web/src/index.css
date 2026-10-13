@@ -148,6 +148,24 @@
   padding-bottom: 0.35rem;
 }
 
+.public-enquiry-cta {
+  display: inline-flex;
+  min-height: 2.8rem;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 1.5rem;
+  border-radius: 9999px;
+  background: #6722a2;
+  padding: 0.65rem 1.1rem;
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 650;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.public-enquiry-cta:hover { transform: translateY(-1px); background: #541985; }
+.public-enquiry-cta:focus-visible { outline: 3px solid #f1a000; outline-offset: 3px; }
+
 .btf-focus-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -418,6 +436,36 @@
 .public-staff-contacts button:hover { color: #6722a2; }
 .public-staff-contacts small { margin-bottom: 0.12rem; }
 
+.public-map-section {
+  margin-top: 1.5rem;
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  border: 1px solid #e8e2dc;
+  border-radius: 1rem;
+  background: #fffefa;
+}
+
+.public-map-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.2rem;
+}
+
+.public-map-frame {
+  min-height: 18rem;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: #eee9e4;
+}
+
+.public-map-frame iframe {
+  display: block;
+  width: 100%;
+  height: clamp(18rem, 42vw, 28rem);
+  border: 0;
+}
+
 .public-whatsapp-float {
   position: fixed;
   z-index: 20;
@@ -459,6 +507,7 @@
   .public-enquiry-heading > p { margin-top: 0.75rem; }
   .public-enquiry-form { grid-template-columns: 1fr; }
   .public-staff-contacts { justify-content: flex-start; }
+  .public-map-heading { align-items: flex-start; }
 }
 
 @media (max-width: 520px) {
@@ -471,6 +520,8 @@
   .public-submit-wrap { align-items: flex-start; flex-direction: column; }
   .public-submit-wrap button { width: 100%; }
   .public-whatsapp-float { right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); min-height: 3rem; padding: 0 1rem; }
+  .public-map-section { padding: 1.2rem; }
+  .public-map-frame, .public-map-frame iframe { min-height: 17rem; height: 17rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

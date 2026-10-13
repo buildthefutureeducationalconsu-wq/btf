@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import {
   ArrowUpRight,
+  ArrowDown,
   BadgeCheck,
   CalendarDays,
   Download,
   Mail,
-  MessageCircle,
   Phone,
   Radio,
 } from "lucide-react";
@@ -124,6 +124,15 @@ function initials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join("");
+}
+
+function WhatsAppIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" className="shrink-0">
+      <path d="M20.52 3.48A11.8 11.8 0 0 0 12.13 0C5.6 0 .28 5.3.28 11.84c0 2.08.55 4.1 1.6 5.88L.2 24l6.45-1.69a11.8 11.8 0 0 0 5.48 1.35h.01c6.53 0 11.85-5.31 11.85-11.84 0-3.16-1.23-6.13-3.47-8.34ZM12.14 21.65a9.8 9.8 0 0 1-4.99-1.36l-.36-.21-3.83 1 1.02-3.73-.24-.38a9.77 9.77 0 0 1-1.5-5.13c0-5.45 4.44-9.88 9.9-9.88 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.9 6.99c0 5.45-4.44 9.88-9.89 9.88Z" fill="currentColor" />
+      <path d="M17.56 14.3c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.18.2-.35.22-.65.07-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.68-2.08-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.38-.02-.53-.08-.15-.67-1.62-.92-2.22-.24-.58-.48-.5-.67-.51h-.57c-.2 0-.52.08-.8.38-.27.3-1.04 1.02-1.04 2.48 0 1.47 1.07 2.89 1.22 3.09.15.2 2.1 3.2 5.09 4.49.71.3 1.26.49 1.69.62.71.23 1.36.2 1.87.12.57-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35Z" fill="currentColor" />
+    </svg>
+  );
 }
 
 const btfFocusAreas: {
@@ -270,6 +279,9 @@ export function PublicCardPage() {
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#6722a2]">BTF · Ghana & beyond</p>
             <h1 id="btf-about-title" className="mt-3 max-w-5xl font-heading text-5xl font-medium leading-[0.95] tracking-[-0.065em] text-[#211c24] sm:text-6xl lg:text-7xl">A stronger future<br className="hidden sm:block" /> for education.</h1>
+            <a className="public-enquiry-cta" href="#enquiry">
+              Start a conversation <ArrowDown size={16} />
+            </a>
           </div>
           <p className="max-w-md text-sm leading-6 text-[#716b73] sm:text-base sm:leading-7">Build the Future works with schools, educators and learners through educational consultancy, teacher development, EdTech and community care.</p>
         </section>
@@ -391,11 +403,32 @@ export function PublicCardPage() {
           </div>
           <div className="public-staff-contacts">
             {profile.phone && <a href={`tel:${profile.phone}`} onClick={() => track(token, "CALL_CLICK")}><Phone size={15} /> <span><small>Phone</small>{profile.phone}</span></a>}
-            {profile.whatsapp && whatsappUrl && <a href={whatsappUrl} onClick={() => track(token, "WHATSAPP_CLICK")} target="_blank" rel="noreferrer"><MessageCircle size={15} /> <span><small>WhatsApp</small>{profile.whatsapp}</span></a>}
+            {profile.whatsapp && whatsappUrl && <a href={whatsappUrl} onClick={() => track(token, "WHATSAPP_CLICK")} target="_blank" rel="noreferrer"><WhatsAppIcon size={16} /> <span><small>WhatsApp</small>{profile.whatsapp}</span></a>}
             {profile.email && <a href={`mailto:${profile.email}`} onClick={() => track(token, "EMAIL_CLICK")}><Mail size={15} /> <span><small>Email</small>{profile.email}</span></a>}
             <button onClick={() => { track(token, "CONTACT_DOWNLOAD"); saveContact(profile); }} type="button"><Download size={15} /> Save contact</button>
           </div>
         </section>}
+
+        <section className="public-map-section" aria-labelledby="public-map-title">
+          <div className="public-map-heading">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.19em] text-[#6722a2]">Find us</p>
+              <h2 id="public-map-title" className="mt-2 font-heading text-2xl font-medium tracking-[-0.05em] text-[#221c24] sm:text-3xl">Visit BTF</h2>
+            </div>
+            <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#6722a2] hover:text-[#4d197c]" href="https://www.google.com/maps/search/?api=1&query=BTF+EDUCATIONAL+CONSULT%2C+Accra%2C+Ghana" target="_blank" rel="noreferrer">
+              Get directions <ArrowUpRight size={15} />
+            </a>
+          </div>
+          <div className="public-map-frame">
+            <iframe
+              title="Map showing the BTF Educational Consult office in Accra"
+              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3970.2867086883202!2d-0.19496402596154294!3d5.671624094309884!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xfdf9d004681d5ef%3A0x4019182df50f8d02!2sBTF%20EDUCATIONAL%20CONSULT!5e0!3m2!1sen!2sgh!4v1791920123627!5m2!1sen!2sgh"
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+            />
+          </div>
+        </section>
 
         <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 px-1 text-[11px] text-[#817a82]">
           <span className="inline-flex items-center gap-2"><Radio size={13} /> Shared by NFC or QR</span>
@@ -403,7 +436,7 @@ export function PublicCardPage() {
         </footer>
       </div>
 
-      {whatsappUrl && <a className="public-whatsapp-float" href={whatsappUrl} aria-label={`Message ${profile?.fullName} on WhatsApp`} onClick={() => track(token, "WHATSAPP_CLICK")} target="_blank" rel="noreferrer"><MessageCircle size={21} /><span>WhatsApp</span></a>}
+      {whatsappUrl && <a className="public-whatsapp-float" href={whatsappUrl} aria-label={`Message ${profile?.fullName} on WhatsApp`} onClick={() => track(token, "WHATSAPP_CLICK")} target="_blank" rel="noreferrer"><WhatsAppIcon size={23} /><span>WhatsApp</span></a>}
     </main>
   );
 }
