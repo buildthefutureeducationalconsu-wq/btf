@@ -131,3 +131,116 @@
 .form-input {
   @apply mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#8a42c4] focus:ring-2 focus:ring-[#8a42c4]/15;
 }
+
+.public-card-page {
+  background: #f7f5f1;
+}
+
+.public-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+}
+
+.public-profile-side {
+  min-height: 760px;
+  grid-template-rows: minmax(430px, 1fr) auto;
+}
+
+.public-portrait {
+  min-height: 430px;
+}
+
+.public-form-side {
+  background: #fffefa;
+}
+
+.public-form-input {
+  margin-top: 0.55rem;
+  min-height: 3rem;
+  border-color: #ddd6cf;
+  border-radius: 0.7rem;
+  background: #fffefa;
+  padding: 0.72rem 0.85rem;
+  color: #29232b;
+  box-shadow: none;
+}
+
+.public-form-input:focus {
+  border-color: #6722a2;
+  box-shadow: 0 0 0 3px rgb(103 34 162 / 10%);
+}
+
+.btf-initiative-name {
+  animation: initiative-breathe 4.8s ease-in-out infinite;
+}
+
+.btf-initiative-delay {
+  animation-delay: 2.4s;
+}
+
+@keyframes initiative-breathe {
+  0%, 100% { opacity: 0.64; }
+  50% { opacity: 1; }
+}
+
+.public-whatsapp-float {
+  position: fixed;
+  z-index: 20;
+  right: max(1.25rem, env(safe-area-inset-right));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 9999px;
+  background: #177b55;
+  padding: 0 1.15rem;
+  color: white;
+  font-size: 0.83rem;
+  font-weight: 600;
+  box-shadow: 0 8px 28px rgb(31 54 43 / 20%);
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.public-whatsapp-float:hover {
+  transform: translateY(-2px);
+  background: #126746;
+}
+
+@media (max-width: 900px) {
+  .public-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .public-profile-side {
+    min-height: auto;
+  }
+
+  .public-portrait {
+    min-height: 380px;
+  }
+}
+
+@media (max-width: 520px) {
+  .public-portrait {
+    min-height: 320px;
+  }
+
+  .public-whatsapp-float {
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    min-height: 3rem;
+    padding: 0 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btf-initiative-name {
+    animation: none;
+  }
+
+  .public-whatsapp-float {
+    transition: none;
+  }
+}

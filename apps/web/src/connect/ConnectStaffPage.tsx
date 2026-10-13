@@ -158,8 +158,8 @@ function CreateStaffDialog({ onClose, onCreated }: { onClose: () => void; onCrea
           <label className="block text-sm font-medium">Full name<input className="form-input" name="fullName" required maxLength={160} /></label>
           <label className="block text-sm font-medium">Job title<input className="form-input" name="jobTitle" required maxLength={160} /></label>
           <label className="block text-sm font-medium">Email<input className="form-input" name="email" type="email" maxLength={320} /></label>
-          <label className="block text-sm font-medium">Phone<input className="form-input" name="phone" type="tel" maxLength={40} /></label>
-          <label className="block text-sm font-medium">WhatsApp<input className="form-input" name="whatsapp" type="tel" maxLength={40} /></label>
+          <label className="block text-sm font-medium">Phone<input className="form-input" name="phone" type="tel" maxLength={40} placeholder="Work or mobile number" /></label>
+          <label className="block text-sm font-medium">WhatsApp number<input className="form-input" name="whatsapp" type="tel" maxLength={40} placeholder="Can be different from phone" /></label>
           <label className="block text-sm font-medium">Photo URL<input className="form-input" name="photoUrl" type="url" maxLength={1000} /></label>
           <label className="block text-sm font-medium sm:col-span-2">Short bio<textarea className="form-input min-h-24 resize-y" name="bio" maxLength={800} /></label>
           {error && <p className="text-sm text-red-700 sm:col-span-2" role="alert">{error}</p>}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import {
   ArrowUpRight,
@@ -10,7 +10,7 @@ import {
   MessageCircle,
   Phone,
   Radio,
-  UserRound,
+  Send,
 } from "lucide-react";
 import { z } from "zod";
 import { BtfLogo } from "../components/BtfLogo.js";
@@ -92,6 +92,11 @@ function escapeVCard(value: string): string {
   return value.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll(";", "\\;").replaceAll(",", "\\,");
 }
 
+function whatsappDigits(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 10 && digits.startsWith("0") ? `233${digits.slice(1)}` : digits;
+}
+
 function saveContact(profile: PublicProfile): void {
   const lines = [
     "BEGIN:VCARD",
@@ -101,7 +106,7 @@ function saveContact(profile: PublicProfile): void {
     `TITLE:${escapeVCard(profile.jobTitle)}`,
     ...(profile.phone ? [`TEL;TYPE=WORK,VOICE:${profile.phone}`] : []),
     ...(profile.email ? [`EMAIL;TYPE=WORK:${profile.email}`] : []),
-    ...(profile.whatsapp ? [`URL:https://wa.me/${profile.whatsapp.replace(/\D/g, "")}`] : []),
+    ...(profile.whatsapp ? [`URL:https://wa.me/${whatsappDigits(profile.whatsapp)}`] : []),
     "URL:https://www.btfeducationalconsult.com/",
     "END:VCARD",
   ];
@@ -199,229 +204,139 @@ export function PublicCardPage() {
   if (loadError || !link) return <StatusScreen title={loadError || "This card link is unavailable."} />;
 
   const profile = link.profile;
-  const whatsappNumber = profile?.whatsapp?.replace(/\D/g, "");
+  const whatsappNumber = profile?.whatsapp ? whatsappDigits(profile.whatsapp) : undefined;
   const whatsappUrl = whatsappNumber
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello ${profile?.fullName}, I connected with you through BTF.`)}`
     : null;
 
   return (
-    <main className="min-h-screen bg-[#f6f3f8] px-4 py-8 text-slate-900 sm:py-12">
-      <div className="mx-auto max-w-lg">
-        <header className="mb-6 flex items-center justify-between">
-          <a className="flex items-center gap-3" href="https://www.btfeducationalconsult.com/">
-            <BtfLogo className="h-11 w-[150px]" />
-            <span>
-              <span className="block text-sm font-bold">Build the Future</span>
-              <span className="block text-xs text-slate-500">Educational Consult</span>
+    <main className="public-card-page min-h-screen px-5 pb-24 pt-5 text-[#211c24] sm:px-8 sm:pt-7 lg:px-12">
+      <div className="mx-auto max-w-7xl">
+        <header className="flex items-center justify-between border-b border-[#e8e2dc] pb-4">
+          <a className="flex items-center gap-3" href="https://www.btfeducationalconsult.com/" aria-label="Build the Future Educational Consult home">
+            <BtfLogo className="h-10 w-[138px] object-contain" />
+            <span className="hidden border-l border-[#ded6cf] pl-3 text-[11px] leading-4 text-[#716b73] sm:block">
+              <span className="block font-semibold uppercase tracking-[0.12em] text-[#29232b]">Build the Future</span>
+              Educational Consult
             </span>
           </a>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#6722a2] shadow-sm">
-            <BadgeCheck size={14} /> Verified profile
-          </span>
+          <div className="flex items-center gap-3 text-xs text-[#716b73]">
+            {link.event && <span className="hidden items-center gap-1.5 sm:inline-flex"><CalendarDays size={14} /> {link.event.name}</span>}
+            <span className="inline-flex items-center gap-1.5"><BadgeCheck size={15} className="text-[#6722a2]" /> BTF staff</span>
+          </div>
         </header>
 
-        <section className="overflow-hidden rounded-3xl bg-white shadow-[0_18px_60px_rgba(42,20,61,0.10)]">
-          <div className="h-2 bg-gradient-to-r from-[#6722a2] via-[#8a42c4] to-[#f0a000]" />
-          <div className="px-6 pb-7 pt-8 text-center sm:px-9">
-            {link.event && (
-              <div className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full bg-[#f6effc] px-3 py-1.5 text-xs font-semibold text-[#6722a2]">
-                <CalendarDays size={14} /> {link.event.name}
+        <section className="public-card-grid mt-7 overflow-hidden rounded-[1.6rem] border border-[#e9e3dd] bg-[#fffefa]">
+          <div className="public-profile-side relative flex flex-col justify-between bg-[#f1ede7]">
+            <div className="public-portrait relative overflow-hidden bg-[#ded6cf]">
+              <div className="absolute inset-0 grid place-items-center bg-[#e8e0ea] text-[#6722a2]">
+                <span className="font-heading text-7xl font-medium tracking-[-0.08em]">{profile ? initials(profile.fullName) : "BTF"}</span>
               </div>
-            )}
-            <div className="mx-auto mb-4 grid size-28 place-items-center overflow-hidden rounded-full border-4 border-[#f5eefb] bg-[#efe5f8] text-3xl font-semibold text-[#6722a2]">
-              {profile?.photoUrl ? (
-                <img className="size-full object-cover" src={profile.photoUrl} alt={profile.fullName} />
-              ) : profile ? (
-                initials(profile.fullName)
-              ) : (
-                <UserRound size={42} />
-              )}
-            </div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8a42c4]">
-              {profile ? "BTF team member" : "Connect with BTF"}
-            </p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight">
-              {profile?.fullName ?? "Let’s talk about your next step"}
-            </h1>
-            {profile?.jobTitle && <p className="mt-1 text-base font-medium text-slate-600">{profile.jobTitle}</p>}
-            {profile?.bio && <p className="mx-auto mt-4 max-w-sm text-sm leading-6 text-slate-600">{profile.bio}</p>}
-            {link.event?.location && (
-              <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <MapPin size={13} /> {link.event.location}
-              </p>
-            )}
-
-            {profile && (
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                {whatsappUrl && (
-                  <ActionLink
-                    href={whatsappUrl}
-                    label="WhatsApp"
-                    icon={<MessageCircle size={18} />}
-                    primary
-                    onClick={() => track(token, "WHATSAPP_CLICK")}
-                  />
-                )}
-                {profile.phone && (
-                  <ActionLink href={`tel:${profile.phone}`} label="Call" icon={<Phone size={18} />} onClick={() => track(token, "CALL_CLICK")} />
-                )}
-                {profile.email && (
-                  <ActionLink href={`mailto:${profile.email}`} label="Email" icon={<Mail size={18} />} onClick={() => track(token, "EMAIL_CLICK")} />
-                )}
-                <button
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold transition hover:border-[#d8c3e9] hover:bg-[#fbf8fd]"
-                  onClick={() => {
-                    track(token, "CONTACT_DOWNLOAD");
-                    saveContact(profile);
-                  }}
-                  type="button"
-                >
-                  <Download size={17} /> Save contact
-                </button>
-              </div>
-            )}
-
-            <a
-              className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 transition hover:bg-[#e59300]"
-              href={scheduleUrl}
-              onClick={() => track(token, "BOOKING_CLICK")}
-              rel="noreferrer"
-              target="_blank"
-            >
-              Book a consultation <ArrowUpRight size={17} />
-            </a>
-
-            <div className="mt-6 border-t border-slate-100 pt-6 text-left">
-              {submitted ? (
-                <div className="rounded-2xl bg-emerald-50 p-5 text-center">
-                  <BadgeCheck className="mx-auto text-emerald-600" size={26} />
-                  <h2 className="mt-2 font-bold">Thanks for reaching out.</h2>
-                  <p className="mt-1 text-sm text-slate-600">The BTF team has received your request.</p>
-                </div>
-              ) : (
-                <>
-                  <div className="mb-4">
-                    <h2 className="text-lg font-bold">Want BTF to follow up?</h2>
-                    <p className="mt-1 text-sm text-slate-500">Share a contact and what you’re interested in.</p>
-                  </div>
-                  <form className="space-y-3" onSubmit={submitLead}>
-                    <label className="block text-sm font-medium">
-                      Your name
-                      <input className="form-input" name="fullName" autoComplete="name" maxLength={160} required />
-                    </label>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="block text-sm font-medium">
-                        Phone / WhatsApp
-                        <input className="form-input" name="phone" type="tel" autoComplete="tel" maxLength={40} />
-                      </label>
-                      <label className="block text-sm font-medium">
-                        Email
-                        <input className="form-input" name="email" type="email" autoComplete="email" maxLength={320} />
-                      </label>
-                    </div>
-                    <label className="block text-sm font-medium">
-                      I’m interested in
-                      <select className="form-input" name="interest" defaultValue="STUDY_ABROAD">
-                        <option value="STUDY_ABROAD">Study abroad</option>
-                        <option value="TEACHER_TRAINING">Teacher training</option>
-                        <option value="SCHOOL_CONSULTING">School consulting</option>
-                        <option value="EDTECH">EdTech</option>
-                        <option value="CAREER_GUIDANCE">Career guidance</option>
-                        <option value="OTHER">Something else</option>
-                      </select>
-                    </label>
-                    <label className="block text-sm font-medium">
-                      Anything you’d like us to know <span className="font-normal text-slate-400">(optional)</span>
-                      <textarea className="form-input min-h-20 resize-y" name="message" maxLength={1000} />
-                    </label>
-                    <label className="flex items-start gap-2.5 text-xs leading-5 text-slate-600">
-                      <input className="mt-1 accent-[#6722a2]" name="consent" type="checkbox" required />
-                      I agree that BTF may use the contact details I provide to respond to this request. I can contact BTF to ask about or remove my details.
-                    </label>
-                    {formError && <p className="text-sm font-medium text-red-700" role="alert">{formError}</p>}
-                    <button
-                      className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#6722a2] px-4 text-sm font-bold text-white transition hover:bg-[#541985] disabled:cursor-wait disabled:opacity-60"
-                      disabled={submitting}
-                      type="submit"
-                    >
-                      {submitting ? "Sending…" : "Send my request"}
-                    </button>
-                  </form>
-                </>
-              )}
-            </div>
-
-            <div className="mt-8 border-t border-slate-100 pt-6 text-left">
-              <div className="mb-3.5 flex items-start justify-between gap-3">
+              {profile?.photoUrl && <img className="absolute inset-0 size-full object-cover" src={profile.photoUrl} alt={profile.fullName} onError={(event) => event.currentTarget.classList.add("hidden")} />}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#161119]/55 via-transparent to-transparent" />
+              <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4 text-white sm:bottom-7 sm:left-7 sm:right-7">
                 <div>
-                  <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-                    <MapPin className="size-5 text-[#6722a2]" />
-                    Visit our office
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    BTF Educational Consult · Accra, Ghana
-                  </p>
+                  <span className="mb-2 inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.19em] text-white/80">
+                    <span className="size-1.5 rounded-full bg-[#f1a000]" /> BTF Connect
+                  </span>
+                  <p className="font-heading text-3xl font-semibold leading-tight tracking-[-0.04em] sm:text-4xl">{profile?.fullName ?? "Meet the BTF team"}</p>
+                  {profile?.jobTitle && <p className="mt-1.5 text-sm text-white/85">{profile.jobTitle}</p>}
                 </div>
-                <a
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#6722a2] transition hover:bg-slate-100 hover:text-[#521b82]"
-                  href="https://www.google.com/maps/dir/?api=1&destination=5.671624,-0.194964"
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  Get directions <ArrowUpRight size={13} />
-                </a>
+                {profile && <div className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-[3px] border-[#fffefa] bg-[#6722a2] text-sm font-semibold text-white shadow-lg">
+                  {initials(profile.fullName)}
+                  {profile.photoUrl && <img className="absolute inset-0 size-full object-cover" src={profile.photoUrl} alt="" onError={(event) => event.currentTarget.classList.add("hidden")} />}
+                </div>}
               </div>
+            </div>
 
-              <div className="overflow-hidden rounded-2xl border border-slate-200/90 shadow-sm">
-                <iframe
-                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3970.2867086883202!2d-0.19496402596154294!3d5.671624094309884!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xfdf9d004681d5ef%3A0x4019182df50f8d02!2sBTF%20EDUCATIONAL%20CONSULT!5e0!3m2!1sen!2sgh!4v1791814579395!5m2!1sen!2sgh"
-                  width="100%"
-                  height="260"
-                  style={{ border: 0 }}
-                  allowFullScreen
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  title="BTF Educational Consult Office Location"
-                  className="w-full"
-                />
+            <div className="p-6 sm:p-8">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#6722a2]">A person to start with</p>
+              <p className="mt-3 max-w-md text-sm leading-6 text-[#625b63]">{profile?.bio || "BTF works with schools, educators and learners to create stronger, more future-ready education."}</p>
+              {link.event?.location && <p className="mt-4 inline-flex items-center gap-2 text-xs text-[#716b73]"><MapPin size={14} /> {link.event.location}</p>}
+
+              {profile && <div className="mt-6 flex flex-wrap gap-x-5 gap-y-3 border-t border-[#ded7d0] pt-5">
+                {profile.phone && <a className="inline-flex items-center gap-2 text-sm font-medium text-[#342d36] hover:text-[#6722a2]" href={`tel:${profile.phone}`} onClick={() => track(token, "CALL_CLICK")}><Phone size={16} /> Call {profile.phone}</a>}
+                {profile.email && <a className="inline-flex items-center gap-2 text-sm font-medium text-[#342d36] hover:text-[#6722a2]" href={`mailto:${profile.email}`} onClick={() => track(token, "EMAIL_CLICK")}><Mail size={16} /> Email</a>}
+                <button className="inline-flex items-center gap-2 text-sm font-medium text-[#342d36] hover:text-[#6722a2]" onClick={() => { track(token, "CONTACT_DOWNLOAD"); saveContact(profile); }} type="button"><Download size={16} /> Save contact</button>
+              </div>}
+
+              <div className="btf-initiatives mt-7 flex items-center gap-3 border-t border-[#ded7d0] pt-5" aria-label="BTF initiatives">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#857d85]">Part of</span>
+                <span className="btf-initiative-name text-xs font-semibold text-[#3b333c]">BTF Consult</span>
+                <span className="size-1 rounded-full bg-[#e09a00]" />
+                <span className="btf-initiative-name btf-initiative-delay text-xs font-semibold text-[#3b333c]">BTF Cares</span>
               </div>
+            </div>
+          </div>
+
+          <div className="public-form-side px-6 py-7 sm:px-10 sm:py-10 lg:px-14 lg:py-12">
+            <div className="max-w-xl">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.19em] text-[#6722a2]">{link.event ? `Following up · ${link.event.name}` : "Get in touch"}</p>
+              <h1 className="mt-3 max-w-lg font-heading text-4xl font-medium leading-[1.06] tracking-[-0.055em] text-[#221c24] sm:text-5xl">What would you like to work on?</h1>
+              <p className="mt-4 max-w-md text-sm leading-6 text-[#716b73]">Tell us a little about what you need. We’ll make sure the right person at BTF gets back to you.</p>
+              <a className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#6722a2] hover:text-[#4d197c]" href={scheduleUrl} onClick={() => track(token, "BOOKING_CLICK")} rel="noreferrer" target="_blank">Prefer to talk? Book a consultation <ArrowUpRight size={15} /></a>
+
+              <div className="my-7 border-t border-[#e8e2dc]" />
+              {submitted ? (
+                <div className="border-l-2 border-[#248362] bg-[#f1f7f3] px-5 py-5" role="status">
+                  <BadgeCheck className="text-[#248362]" size={24} />
+                  <h2 className="mt-3 font-heading text-2xl font-semibold tracking-tight">Thank you. We have it.</h2>
+                  <p className="mt-2 text-sm leading-6 text-[#5f6962]">Your request is with the BTF team. We’ll follow up using the contact details you shared.</p>
+                </div>
+              ) : (
+                <form className="space-y-4" onSubmit={submitLead}>
+                  <label className="block text-sm font-medium text-[#3e3740]">
+                    Your name
+                    <input className="form-input public-form-input" name="fullName" autoComplete="name" maxLength={160} placeholder="e.g. Ama Mensah" required />
+                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-sm font-medium text-[#3e3740]">
+                      Phone or WhatsApp
+                      <input className="form-input public-form-input" name="phone" type="tel" autoComplete="tel" maxLength={40} placeholder="+233 …" />
+                    </label>
+                    <label className="block text-sm font-medium text-[#3e3740]">
+                      Email <span className="font-normal text-[#948d95]">(optional)</span>
+                      <input className="form-input public-form-input" name="email" type="email" autoComplete="email" maxLength={320} placeholder="you@example.com" />
+                    </label>
+                  </div>
+                  <label className="block text-sm font-medium text-[#3e3740]">
+                    I’m looking for help with
+                    <select className="form-input public-form-input" name="interest" defaultValue="STUDY_ABROAD">
+                      <option value="STUDY_ABROAD">Study abroad</option>
+                      <option value="TEACHER_TRAINING">Teacher training</option>
+                      <option value="SCHOOL_CONSULTING">School consulting</option>
+                      <option value="EDTECH">EdTech</option>
+                      <option value="CAREER_GUIDANCE">Career guidance</option>
+                      <option value="OTHER">Something else</option>
+                    </select>
+                  </label>
+                  <label className="block text-sm font-medium text-[#3e3740]">
+                    A little more about it <span className="font-normal text-[#948d95]">(optional)</span>
+                    <textarea className="form-input public-form-input min-h-28 resize-y" name="message" maxLength={1000} placeholder="Share any details that will help us prepare…" />
+                  </label>
+                  <label className="flex items-start gap-2.5 text-xs leading-5 text-[#716b73]">
+                    <input className="mt-1 accent-[#6722a2]" name="consent" type="checkbox" required />
+                    BTF may use these details to respond to my request. I can ask BTF to remove them.
+                  </label>
+                  {formError && <p className="text-sm font-medium text-red-700" role="alert">{formError}</p>}
+                  <button className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#6722a2] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#541985] disabled:cursor-wait disabled:opacity-60 sm:w-auto" disabled={submitting} type="submit">
+                    {submitting ? "Sending…" : "Send an enquiry"} <Send size={15} />
+                  </button>
+                  <p className="text-[11px] leading-5 text-[#948d95]">Your information is only used to respond to this enquiry.</p>
+                </form>
+              )}
             </div>
           </div>
         </section>
 
-        <footer className="mt-5 flex items-center justify-center gap-2 text-xs text-slate-500">
-          <Radio size={14} /> Tap with NFC or scan QR to connect
+        <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 px-1 text-[11px] text-[#817a82]">
+          <span className="inline-flex items-center gap-2"><Radio size={13} /> Shared by NFC or QR</span>
+          <a className="inline-flex items-center gap-1 hover:text-[#6722a2]" href="https://www.btfeducationalconsult.com/">BTF Educational Consult <ArrowUpRight size={12} /></a>
         </footer>
       </div>
-    </main>
-  );
-}
 
-function ActionLink({
-  href,
-  label,
-  icon,
-  primary = false,
-  onClick,
-}: {
-  href: string;
-  label: string;
-  icon: ReactNode;
-  primary?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <a
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
-        primary ? "bg-[#6722a2] text-white hover:bg-[#541985]" : "border border-slate-200 bg-white hover:border-[#d8c3e9] hover:bg-[#fbf8fd]"
-      }`}
-      href={href}
-      onClick={onClick}
-      rel={href.startsWith("https://") ? "noreferrer" : undefined}
-      target={href.startsWith("https://") ? "_blank" : undefined}
-    >
-      {icon} {label}
-    </a>
+      {whatsappUrl && <a className="public-whatsapp-float" href={whatsappUrl} aria-label={`Message ${profile?.fullName} on WhatsApp`} onClick={() => track(token, "WHATSAPP_CLICK")} target="_blank" rel="noreferrer"><MessageCircle size={21} /><span>WhatsApp</span></a>}
+    </main>
   );
 }
 
