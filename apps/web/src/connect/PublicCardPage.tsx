@@ -350,6 +350,42 @@ export function PublicCardPage() {
                 </>
               )}
             </div>
+
+            <div className="mt-8 border-t border-slate-100 pt-6 text-left">
+              <div className="mb-3.5 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                    <MapPin className="size-5 text-[#6722a2]" />
+                    Visit our office
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    BTF Educational Consult · Accra, Ghana
+                  </p>
+                </div>
+                <a
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#6722a2] transition hover:bg-slate-100 hover:text-[#521b82]"
+                  href="https://www.google.com/maps/dir/?api=1&destination=5.671624,-0.194964"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  Get directions <ArrowUpRight size={13} />
+                </a>
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-slate-200/90 shadow-sm">
+                <iframe
+                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3970.2867086883202!2d-0.19496402596154294!3d5.671624094309884!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xfdf9d004681d5ef%3A0x4019182df50f8d02!2sBTF%20EDUCATIONAL%20CONSULT!5e0!3m2!1sen!2sgh!4v1791814579395!5m2!1sen!2sgh"
+                  width="100%"
+                  height="260"
+                  style={{ border: 0 }}
+                  allowFullScreen
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  title="BTF Educational Consult Office Location"
+                  className="w-full"
+                />
+              </div>
+            </div>
           </div>
         </section>
 
