@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { BadgePlus, CreditCard, Plus, X } from "lucide-react";
+import { BadgePlus, Check, Copy, CreditCard, Plus, Radio, X } from "lucide-react";
 import { useSearchParams } from "react-router";
+import { QRCodeSVG } from "qrcode.react";
 import { requestApi } from "../lib/api.js";
-import type { AdminStaff } from "./types.js";
+import type { AdminCard, AdminStaff } from "./types.js";
 export function ConnectStaffPage() {
   const [searchParams] = useSearchParams();
   const [staff, setStaff] = useState<AdminStaff[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [issuedCard, setIssuedCard] = useState<{ staffName: string; card: AdminCard } | null>(null);
 
   const loadStaff = useCallback(async () => {
     setError("");
@@ -63,12 +65,15 @@ export function ConnectStaffPage() {
       {showCreate && (
         <CreateStaffDialog
           onClose={() => setShowCreate(false)}
-          onCreated={async () => {
+          onCreated={async (createdStaff) => {
             setShowCreate(false);
+            const firstCard = createdStaff.cards[0];
+            if (firstCard) setIssuedCard({ staffName: createdStaff.fullName, card: firstCard });
             await loadStaff();
           }}
         />
       )}
+      {issuedCard && <CardReadyDialog staffName={issuedCard.staffName} card={issuedCard.card} onClose={() => setIssuedCard(null)} />}
     </section>
   );
 }
@@ -121,7 +126,7 @@ function StaffCard({ person, onRefresh }: { person: AdminStaff; onRefresh: () =>
   );
 }
 
-function CreateStaffDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => Promise<void> }) {
+function CreateStaffDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (staff: AdminStaff) => Promise<void> }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -135,8 +140,8 @@ function CreateStaffDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       if (!body[key]) delete body[key];
     }
     try {
-      await requestApi("/connect/admin/staff", { method: "POST", body: JSON.stringify(body) });
-      await onCreated();
+      const createdStaff = await requestApi<AdminStaff>("/connect/admin/staff", { method: "POST", body: JSON.stringify(body) });
+      await onCreated(createdStaff);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create staff profile.");
     } finally {
@@ -168,6 +173,52 @@ function CreateStaffDialog({ onClose, onCreated }: { onClose: () => void; onCrea
             <button className="rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" disabled={saving} type="submit">{saving ? "Saving…" : "Create profile"}</button>
           </div>
         </form>
+      </section>
+    </div>
+  );
+}
+
+function CardReadyDialog({ staffName, card, onClose }: { staffName: string; card: AdminCard; onClose: () => void }) {
+  const [copied, setCopied] = useState<"NFC" | "QR" | null>(null);
+
+  async function copyLink(source: "NFC" | "QR", url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(source);
+      window.setTimeout(() => setCopied((current) => current === source ? null : current), 1800);
+    } catch {
+      setCopied(null);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="card-ready-title">
+        <header className="flex items-start justify-between gap-4">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700"><Check size={14} /> Profile and card ready</p>
+            <h2 className="mt-2 text-xl font-bold" id="card-ready-title">{staffName}’s card links</h2>
+            <p className="mt-1 text-sm text-slate-500">Each link is unique and attributed to this staff member. Write the NFC link to the chip and use the QR image for the back of the card.</p>
+          </div>
+          <button aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100" onClick={onClose}><X size={18} /></button>
+        </header>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {card.trackingLinks.map((link) => (
+            <article key={link.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-100 bg-[#faf8fc] p-3">
+              <QRCodeSVG value={link.url} size={88} level="M" includeMargin />
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#6722a2]"><Radio size={14} /> {link.source} link</p>
+                <p className="mt-1 break-all text-xs text-slate-600">{link.url}</p>
+                <button className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#6722a2]" onClick={() => void copyLink(link.source, link.url)} type="button">
+                  {copied === link.source ? <Check size={13} /> : <Copy size={13} />}{copied === link.source ? "Copied" : "Copy link"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="mt-5 flex justify-end">
+          <button className="rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white" onClick={onClose} type="button">Done</button>
+        </div>
       </section>
     </div>
   );

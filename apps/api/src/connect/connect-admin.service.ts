@@ -228,17 +228,42 @@ export class ConnectAdminService {
       .slice(0, 80) || "staff";
     const slug = `${baseSlug}-${randomBytes(3).toString("hex")}`;
 
-    return this.prisma.staffProfile.create({
-      data: {
-        slug,
-        fullName: dto.fullName,
-        jobTitle: dto.jobTitle,
-        bio: dto.bio || null,
-        photoUrl: dto.photoUrl || null,
-        email: dto.email || null,
-        phone: dto.phone || null,
-        whatsapp: dto.whatsapp || null,
-      },
+    return this.prisma.$transaction(async (transaction) => {
+      const profile = await transaction.staffProfile.create({
+        data: {
+          slug,
+          fullName: dto.fullName,
+          jobTitle: dto.jobTitle,
+          bio: dto.bio || null,
+          photoUrl: dto.photoUrl || null,
+          email: dto.email || null,
+          phone: dto.phone || null,
+          whatsapp: dto.whatsapp || null,
+        },
+      });
+
+      const card = await transaction.smartCard.create({ data: { staffProfileId: profile.id } });
+      const [nfc, qr] = await Promise.all([
+        transaction.trackingLink.create({
+          data: { token: randomBytes(24).toString("base64url"), source: TrackingSource.NFC, staffProfileId: profile.id, cardId: card.id },
+        }),
+        transaction.trackingLink.create({
+          data: { token: randomBytes(24).toString("base64url"), source: TrackingSource.QR, staffProfileId: profile.id, cardId: card.id },
+        }),
+      ]);
+
+      return {
+        ...profile,
+        cards: [{
+          ...card,
+          trackingLinks: [nfc, qr].map((link) => ({
+            id: link.id,
+            source: link.source,
+            isActive: link.isActive,
+            url: this.linkUrl(link.token),
+          })),
+        }],
+      };
     });
   }
 
