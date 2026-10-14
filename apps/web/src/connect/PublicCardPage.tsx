@@ -8,7 +8,7 @@ import {
   Download,
   Mail,
   Phone,
-  Radio,
+  Radio,  
 } from "lucide-react";
 import { z } from "zod";
 import { BtfLogo } from "../components/BtfLogo.js";
@@ -23,6 +23,7 @@ const leadSchema = z
     phone: z.string().trim().max(40),
     interest: z.enum([
       "STUDY_ABROAD",
+      "VISA SUPPORT",
       "TEACHER_TRAINING",
       "SCHOOL_CONSULTING",
       "EDTECH",
