@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
 import type { AdminRequest } from "../auth/auth.types.js";
-import { CreateResearchEntryDto, UpdateResearchEntryDto } from "./research.dto.js";
+import { CreateResearchEntryDto, ImportResearchDto, UpdateResearchEntryDto } from "./research.dto.js";
 import { ResearchService } from "./research.service.js";
 
 @Controller("research")
@@ -20,6 +20,11 @@ export class ResearchController {
   @Post()
   create(@Req() request: AdminRequest, @Body() dto: CreateResearchEntryDto) {
     return this.researchService.create(request.adminIdentity!, dto);
+  }
+
+  @Post("import")
+  import(@Req() request: AdminRequest, @Body() dto: ImportResearchDto) {
+    return this.researchService.import(request.adminIdentity!, dto.entries);
   }
 
   @Patch(":id")

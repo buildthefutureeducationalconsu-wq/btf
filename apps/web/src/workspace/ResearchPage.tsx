@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { ReactNode } from "react";
-import { BookMarked, CheckCircle2, CircleAlert, ExternalLink, Filter, GraduationCap, Plus, Search, ShieldCheck, X } from "lucide-react";
+import { BookMarked, CheckCircle2, CircleAlert, Download, ExternalLink, FileUp, Filter, GraduationCap, Plus, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.js";
 
@@ -10,6 +10,13 @@ type Member = { id: string; displayName: string };
 type FundingType = "SCHOLARSHIP" | "APPLICATION_FEE_WAIVER" | "TUITION_WAIVER" | "OTHER";
 type FundingOption = { name: string; type: FundingType; amount: string | number | null; currency: string | null; eligibility: string | null; deadline: string | null; sourceUrl: string | null };
 type FundingOptionForm = { name: string; type: FundingType; amount: string; currency: string; eligibility: string; deadline: string; sourceUrl: string };
+type ImportRow = {
+  serviceType: ServiceType; title: string; institutionName?: string; countryCode?: string; subjectArea?: string; degreeLevel?: string; intake?: string;
+  tuitionAmount?: number | null; tuitionCurrency?: string; applicationFeeAmount?: number | null; applicationFeeCurrency?: string;
+  admissionRequirements?: string; fundingNotes?: string; notes?: string; sourceUrl?: string; status?: ResearchStatus; verifiedAt?: string | null;
+  fundingOptions?: Array<{ name: string; type: FundingType; amount?: number | null; currency?: string; eligibility?: string; deadline?: string | null; sourceUrl?: string }>;
+};
+type ImportSummary = { total: number; imported: number; skipped: number; failed: number; rows: Array<{ row: number; status: "IMPORTED" | "SKIPPED" | "ERROR"; message?: string }> };
 type ResearchEntry = {
   id: string; serviceType: ServiceType; title: string; institutionName: string | null; countryCode: string | null;
   organization: { id: string; name: string; countryCode: string; website: string | null } | null;
@@ -70,6 +77,11 @@ export function ResearchPage() {
   const [countryFilter, setCountryFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editing, setEditing] = useState<ResearchEntry | null | "new">(null);
+  const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
+  const [importName, setImportName] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -93,10 +105,87 @@ export function ResearchPage() {
   const verifiedCount = useMemo(() => entries.filter((entry) => entry.status === "VERIFIED").length, [entries]);
   const needsReviewCount = useMemo(() => entries.filter((entry) => entry.status === "NEEDS_UPDATE" || entry.status === "TO_VERIFY").length, [entries]);
 
+  async function exportWorkbook() {
+    const XLSX = await import("xlsx");
+    const book = XLSX.utils.book_new();
+    const mainRows = entries.map((entry) => ({
+      "Service area": serviceLabels[entry.serviceType], "Program / research": entry.title, "School / provider": entry.institutionName ?? "",
+      "Destination country": entry.countryCode ?? "", "Subject area": entry.subjectArea ?? "", "Degree / level": entry.degreeLevel ?? "",
+      "Intake / period": entry.intake ?? "", "Tuition amount": entry.tuitionAmount ?? "", "Tuition currency": entry.tuitionCurrency ?? "",
+      "Application fee amount": entry.applicationFeeAmount ?? "", "Application fee currency": entry.applicationFeeCurrency ?? "",
+      "Admission requirements": entry.admissionRequirements ?? "", "Other funding context": entry.fundingNotes ?? "", "Notes": entry.notes ?? "",
+      "Official source URL": entry.sourceUrl ?? "", "Verification status": statusLabels[entry.status], "Last verified": entry.verifiedAt?.slice(0, 10) ?? "",
+      "Research owner": entry.owner?.displayName ?? "", "Record ID": entry.id,
+    }));
+    const fundingRows = entries.flatMap((entry) => (entry.fundingOptions ?? []).map((option) => ({
+      "Program / research": entry.title, "School / provider": entry.institutionName ?? "", "Destination country": entry.countryCode ?? "",
+      "Opportunity name": option.name, "Type": fundingTypes.find((type) => type.value === option.type)?.label ?? option.type,
+      "Award amount": option.amount ?? "", "Currency": option.currency ?? "", "Eligibility": option.eligibility ?? "",
+      "Deadline": option.deadline?.slice(0, 10) ?? "", "Funding source URL": option.sourceUrl ?? "",
+    })));
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(mainRows.length ? mainRows : [templateMainRow]), "Research");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(fundingRows.length ? fundingRows : [templateFundingRow]), "Funding");
+    XLSX.writeFileXLSX(book, `btf-research-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+
+  async function downloadTemplate() {
+    const XLSX = await import("xlsx");
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet([templateMainRow]), "Research");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet([templateFundingRow]), "Funding");
+    XLSX.writeFileXLSX(book, "btf-research-import-template.xlsx");
+  }
+
+  async function chooseImport(file?: File) {
+    if (!file) return;
+    setImportError(""); setImportSummary(null); setImportRows(null); setImportName(file.name);
+    try {
+      const XLSX = await import("xlsx");
+      const workbook = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+      const researchSheet = workbook.Sheets.Research ?? workbook.Sheets[workbook.SheetNames[0]];
+      if (!researchSheet) throw new Error("This workbook has no worksheet to import.");
+      const sourceRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(researchSheet, { defval: "", raw: false });
+      if (!sourceRows.length) throw new Error("The first sheet has no research rows.");
+      if (sourceRows.length > 500) throw new Error("Import up to 500 research rows at a time.");
+      const fundingSheet = workbook.Sheets.Funding;
+      const sourceFunding = fundingSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(fundingSheet, { defval: "", raw: false }) : [];
+      const mapped = sourceRows.map(mapImportRow);
+      const fundingByKey = new Map<string, NonNullable<ImportRow["fundingOptions"]>>();
+      for (const row of sourceFunding) {
+        const key = `${normalizeHeader(String(cell(row, "program research", "title", "course", "program")))}|${normalizeHeader(String(cell(row, "school provider", "institution", "school")))}|${normalizeHeader(String(cell(row, "destination country", "country")))}`;
+        const name = String(cell(row, "opportunity name", "scholarship name", "funding name")).trim();
+        if (!name) continue;
+        const typeLabel = normalizeHeader(String(cell(row, "type", "funding type")));
+        const type = typeLabel.includes("application") ? "APPLICATION_FEE_WAIVER" : typeLabel.includes("tuition") ? "TUITION_WAIVER" : typeLabel.includes("other") ? "OTHER" : "SCHOLARSHIP";
+        const amount = parseAmount(cell(row, "award amount", "amount"));
+        fundingByKey.set(key, [...(fundingByKey.get(key) ?? []), {
+          name, type, amount, currency: String(cell(row, "currency", "award currency") || "USD").trim().toUpperCase(),
+          eligibility: String(cell(row, "eligibility", "eligibility criteria") || "").trim(),
+          deadline: normalizeDate(cell(row, "deadline")), sourceUrl: String(cell(row, "funding source url", "source url", "url") || "").trim(),
+        }]);
+      }
+      for (const row of mapped) {
+        const key = `${normalizeHeader(row.title)}|${normalizeHeader(row.institutionName ?? "")}|${normalizeHeader(row.countryCode ?? "")}`;
+        row.fundingOptions = fundingByKey.get(key) ?? [];
+      }
+      setImportRows(mapped);
+    } catch (reason) { setImportError(reason instanceof Error ? reason.message : "Could not read this workbook."); }
+  }
+
+  async function confirmImport() {
+    if (!importRows?.length) return;
+    setImporting(true); setImportError("");
+    try {
+      const summary = await requestApi<ImportSummary>("/research/import", { method: "POST", body: JSON.stringify({ entries: importRows }) });
+      setImportSummary(summary); setImportRows(null); await load();
+    } catch (reason) { setImportError(reason instanceof Error ? reason.message : "Could not import this workbook."); }
+    finally { setImporting(false); }
+  }
+
   return <section className="py-7">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Shared knowledge base</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Research</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Keep school, program, admissions, fee, and funding research together—with its source and last verification.</p></div>
-      <button onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={17} /> Add research</button>
+      <div className="flex flex-wrap gap-2"><button onClick={() => void exportWorkbook()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Download size={16} /> Export Excel</button><button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); setImportName(""); document.getElementById("research-import-file")?.click(); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><FileUp size={16} /> Import Excel</button><input id="research-import-file" type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(event) => { void chooseImport(event.target.files?.[0]); event.currentTarget.value = ""; }} /><button onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={17} /> Add research</button></div>
     </header>
 
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
@@ -174,6 +263,13 @@ export function ResearchPage() {
       </tr>)}</tbody></table></div>}
     </section>
     {editing !== null && <ResearchDialog entry={editing === "new" ? null : editing} members={options.members} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); setLoading(true); await load(); }} />}
+    {(importRows || importSummary || importError) && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3 sm:p-6"><section role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"><header className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Excel transfer</p><h2 id="import-dialog-title" className="mt-1 text-xl font-bold">{importSummary ? "Import complete" : "Review import"}</h2><p className="mt-1 text-sm text-slate-500">{importName || "Import research workbook"}</p></div><button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); }} aria-label="Close import dialog" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18} /></button></header>
+      <div className="space-y-4 p-5">{importError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{importError}</p>}
+        {importSummary ? <><div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-emerald-50 p-3"><p className="text-xl font-bold text-emerald-700">{importSummary.imported}</p><p className="text-xs text-emerald-700">Imported</p></div><div className="rounded-lg bg-slate-100 p-3"><p className="text-xl font-bold text-slate-700">{importSummary.skipped}</p><p className="text-xs text-slate-600">Duplicates skipped</p></div><div className="rounded-lg bg-red-50 p-3"><p className="text-xl font-bold text-red-700">{importSummary.failed}</p><p className="text-xs text-red-700">Could not import</p></div></div>{importSummary.rows.some((row) => row.status === "ERROR") && <div className="max-h-40 overflow-auto rounded-lg border border-slate-100 p-3 text-xs">{importSummary.rows.filter((row) => row.status === "ERROR").map((row) => <p key={row.row} className="py-1 text-red-700">Row {row.row}: {row.message}</p>)}</div>}<button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white">Done</button></> : <>
+          {importRows ? <><div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm text-violet-950">Found <strong>{importRows.length}</strong> research rows. Funding rows from a separate <strong>Funding</strong> sheet will attach to matching program rows. Existing exact matches will be skipped.</div><div className="max-h-64 overflow-auto rounded-xl border border-slate-100"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-[10px] uppercase text-slate-500"><tr><th className="p-2.5">Program</th><th className="p-2.5">School</th><th className="p-2.5">Country</th><th className="p-2.5">Funding options</th></tr></thead><tbody className="divide-y divide-slate-100">{importRows.slice(0, 12).map((row, index) => <tr key={index}><td className="p-2.5 font-medium">{row.title}</td><td className="p-2.5">{row.institutionName || "—"}</td><td className="p-2.5">{row.countryCode || "—"}</td><td className="p-2.5">{row.fundingOptions?.length ?? 0}</td></tr>)}</tbody></table>{importRows.length > 12 && <p className="px-3 py-2 text-xs text-slate-500">Showing 12 of {importRows.length} rows.</p>}</div><p className="text-xs text-slate-500">For best results, use the template. Import recognizes common school, course, fee, requirement, scholarship, and waiver column names.</p><button disabled={importing} onClick={() => void confirmImport()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Upload size={15} />{importing ? "Importing…" : `Import ${importRows.length} rows`}</button></> : <div><p className="text-sm text-slate-600">Select an Excel or CSV file. You can also download the two-sheet template to organize existing work first.</p><button onClick={() => void downloadTemplate()} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2]"><Download size={14} /> Download template</button></div>}
+          <button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Close</button>
+        </>}
+      </div></section></div>}
   </section>;
 }
 

@@ -1,6 +1,6 @@
 import { Transform } from "class-transformer";
 import { Type } from "class-transformer";
-import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
+import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
 import { CrmServiceType, ResearchFundingType, ResearchStatus } from "../generated/prisma/client.js";
 
 export class ResearchFundingOptionDto {
@@ -89,3 +89,8 @@ export class CreateResearchEntryDto {
 }
 
 export class UpdateResearchEntryDto extends CreateResearchEntryDto {}
+
+export class ImportResearchDto {
+  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => CreateResearchEntryDto)
+  entries!: CreateResearchEntryDto[];
+}

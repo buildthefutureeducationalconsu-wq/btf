@@ -67,6 +67,33 @@ export class ResearchService {
     });
   }
 
+  async import(identity: AdminIdentity, entries: CreateResearchEntryDto[]) {
+    const result: Array<{ row: number; status: "IMPORTED" | "SKIPPED" | "ERROR"; message?: string }> = [];
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      try {
+        const existing = await this.prisma.researchEntry.findFirst({ where: {
+          serviceType: entry.serviceType,
+          title: { equals: entry.title, mode: "insensitive" },
+          countryCode: entry.countryCode?.toUpperCase() || null,
+          institutionName: entry.institutionName ? { equals: entry.institutionName, mode: "insensitive" } : null,
+        }, select: { id: true } });
+        if (existing) { result.push({ row: index + 2, status: "SKIPPED", message: "Matching research already exists." }); continue; }
+        await this.create(identity, entry);
+        result.push({ row: index + 2, status: "IMPORTED" });
+      } catch (error) {
+        result.push({ row: index + 2, status: "ERROR", message: error instanceof Error ? error.message : "Could not import row." });
+      }
+    }
+    return {
+      total: entries.length,
+      imported: result.filter((row) => row.status === "IMPORTED").length,
+      skipped: result.filter((row) => row.status === "SKIPPED").length,
+      failed: result.filter((row) => row.status === "ERROR").length,
+      rows: result,
+    };
+  }
+
   async update(id: string, dto: UpdateResearchEntryDto) {
     const current = await this.prisma.researchEntry.findUnique({ where: { id }, select: { id: true, verifiedAt: true, organizationId: true } });
     if (!current) throw new NotFoundException("Research record not found.");
