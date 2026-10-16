@@ -46,6 +46,76 @@ const blankForm: FormState = {
   tuitionAmount: "", tuitionCurrency: "USD", applicationFeeAmount: "", applicationFeeCurrency: "USD", admissionRequirements: "",
   fundingNotes: "", notes: "", sourceUrl: "", status: "TO_VERIFY", verifiedAt: "", ownerId: "", fundingOptions: [],
 };
+const templateMainRow = {
+  "Service area": "Study abroad", "Program / research": "BSc Nursing", "School / provider": "Example University",
+  "Destination country": "CA", "Subject area": "Health sciences", "Degree / level": "Undergraduate", "Intake / period": "Fall 2027",
+  "Tuition amount": "", "Tuition currency": "CAD", "Application fee amount": "", "Application fee currency": "CAD",
+  "Admission requirements": "", "Other funding context": "", "Notes": "", "Official source URL": "https://example.edu/program",
+  "Verification status": "To verify", "Last verified": "",
+};
+const templateFundingRow = {
+  "Program / research": "BSc Nursing", "School / provider": "Example University", "Destination country": "CA",
+  "Opportunity name": "International Student Scholarship", "Type": "Scholarship", "Award amount": "", "Currency": "CAD",
+  "Eligibility": "", "Deadline": "", "Funding source URL": "https://example.edu/scholarships",
+};
+
+function normalizeHeader(value: string) { return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
+function cell(row: Record<string, unknown>, ...aliases: string[]) {
+  const keys = new Map(Object.entries(row).map(([key, value]) => [normalizeHeader(key), value]));
+  for (const alias of aliases) { const value = keys.get(normalizeHeader(alias)); if (value !== undefined && String(value).trim() !== "") return value; }
+  return "";
+}
+function parseAmount(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const normalized = String(value ?? "").replace(/,/g, "").replace(/[^\d.-]/g, "");
+  if (!normalized || normalized === "." || normalized === "-") return null;
+  const amount = Number(normalized);
+  return Number.isFinite(amount) ? amount : null;
+}
+function normalizeDate(value: unknown): string | null {
+  if (!value) return null;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+}
+function countryValue(value: unknown): string | undefined {
+  const raw = String(value ?? "").trim();
+  if (!raw) return undefined;
+  if (/^[a-z]{2}$/i.test(raw)) return raw.toUpperCase();
+  const known: Record<string, string> = {
+    "united kingdom": "GB", uk: "GB", britain: "GB", "united states": "US", usa: "US", america: "US", canada: "CA", australia: "AU", "new zealand": "NZ", ireland: "IE", germany: "DE", france: "FR", finland: "FI", sweden: "SE", norway: "NO", denmark: "DK", netherlands: "NL", italy: "IT", spain: "ES", poland: "PL", switzerland: "CH", china: "CN", india: "IN", japan: "JP", "south africa": "ZA", "united arab emirates": "AE", uae: "AE", nigeria: "NG", ghana: "GH", malaysia: "MY", singapore: "SG", turkey: "TR", cyprus: "CY", portugal: "PT", belgium: "BE", austria: "AT", czechia: "CZ", "czech republic": "CZ",
+  };
+  const mapped = known[normalizeHeader(raw)];
+  if (!mapped) throw new Error(`Country “${raw}” needs a 2-letter country code. Use codes like CA, GB, or US.`);
+  return mapped;
+}
+function mapImportRow(row: Record<string, unknown>): ImportRow {
+  const title = String(cell(row, "program research", "program course", "program name", "course name", "research topic", "title", "course", "program")).trim();
+  if (!title) throw new Error("A research row is missing its program, course, or research title.");
+  const serviceText = normalizeHeader(String(cell(row, "service area", "service type", "service")));
+  const serviceMap: Record<string, ServiceType> = {
+    "study abroad": "STUDY_ABROAD", "educational consultancy": "EDUCATIONAL_CONSULTANCY", "teacher training": "TEACHER_TRAINING",
+    edtech: "EDTECH", "curriculum support": "CURRICULUM_SUPPORT", "student support": "STUDENT_SUPPORT", other: "OTHER",
+  };
+  const serviceType = serviceMap[serviceText] ?? (Object.keys(serviceLabels).includes(String(cell(row, "serviceType" )).toUpperCase()) ? String(cell(row, "serviceType")).toUpperCase() as ServiceType : "STUDY_ABROAD");
+  const statusText = normalizeHeader(String(cell(row, "verification status", "status")));
+  const statusMap: Record<string, ResearchStatus> = { verified: "VERIFIED", "needs update": "NEEDS_UPDATE", archived: "ARCHIVED", "to verify": "TO_VERIFY", "unverified": "TO_VERIFY" };
+  const currency = String(cell(row, "currency", "cost currency", "tuition currency") || "USD").trim().toUpperCase();
+  return {
+    serviceType, title,
+    institutionName: String(cell(row, "school provider", "institution name", "school name", "university", "school", "provider")).trim() || undefined,
+    countryCode: countryValue(cell(row, "destination country", "country code", "country", "destination")),
+    subjectArea: String(cell(row, "subject area", "field of study", "health program", "subject", "discipline")).trim() || undefined,
+    degreeLevel: String(cell(row, "degree level", "degree", "program level", "qualification", "level")).trim() || undefined,
+    intake: String(cell(row, "intake period", "intake", "start date", "application term")).trim() || undefined,
+    tuitionAmount: parseAmount(cell(row, "tuition amount", "tuition fee", "annual tuition", "tuition")), tuitionCurrency: currency,
+    applicationFeeAmount: parseAmount(cell(row, "application fee amount", "application fee", "application cost")), applicationFeeCurrency: String(cell(row, "application fee currency") || currency).trim().toUpperCase(),
+    admissionRequirements: String(cell(row, "admission requirements", "entry requirements", "requirements", "admission criteria")).trim() || undefined,
+    fundingNotes: String(cell(row, "other funding context", "scholarship waiver notes", "scholarships and waivers", "funding notes", "scholarship", "waiver", "funding")).trim() || undefined,
+    notes: String(cell(row, "notes", "comments", "additional notes")).trim() || undefined,
+    sourceUrl: String(cell(row, "official source url", "source url", "source link", "url", "website")).trim() || undefined,
+    status: statusMap[statusText] ?? "TO_VERIFY", verifiedAt: normalizeDate(cell(row, "last verified", "verified at", "verified date")),
+  };
+}
 
 function recordToForm(entry: ResearchEntry): FormState {
   return {
@@ -78,6 +148,7 @@ export function ResearchPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editing, setEditing] = useState<ResearchEntry | null | "new">(null);
   const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [importName, setImportName] = useState("");
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
@@ -185,7 +256,7 @@ export function ResearchPage() {
   return <section className="py-7">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Shared knowledge base</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Research</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Keep school, program, admissions, fee, and funding research together—with its source and last verification.</p></div>
-      <div className="flex flex-wrap gap-2"><button onClick={() => void exportWorkbook()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Download size={16} /> Export Excel</button><button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); setImportName(""); document.getElementById("research-import-file")?.click(); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><FileUp size={16} /> Import Excel</button><input id="research-import-file" type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(event) => { void chooseImport(event.target.files?.[0]); event.currentTarget.value = ""; }} /><button onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={17} /> Add research</button></div>
+      <div className="flex flex-wrap gap-2"><button onClick={() => void exportWorkbook()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Download size={16} /> Export Excel</button><button onClick={() => { setImportOpen(true); setImportRows(null); setImportSummary(null); setImportError(""); setImportName(""); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><FileUp size={16} /> Import Excel</button><input id="research-import-file" type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(event) => { void chooseImport(event.target.files?.[0]); event.currentTarget.value = ""; }} /><button onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={17} /> Add research</button></div>
     </header>
 
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
@@ -263,11 +334,11 @@ export function ResearchPage() {
       </tr>)}</tbody></table></div>}
     </section>
     {editing !== null && <ResearchDialog entry={editing === "new" ? null : editing} members={options.members} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); setLoading(true); await load(); }} />}
-    {(importRows || importSummary || importError) && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3 sm:p-6"><section role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"><header className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Excel transfer</p><h2 id="import-dialog-title" className="mt-1 text-xl font-bold">{importSummary ? "Import complete" : "Review import"}</h2><p className="mt-1 text-sm text-slate-500">{importName || "Import research workbook"}</p></div><button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); }} aria-label="Close import dialog" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18} /></button></header>
+    {importOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3 sm:p-6"><section role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"><header className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Excel transfer</p><h2 id="import-dialog-title" className="mt-1 text-xl font-bold">{importSummary ? "Import complete" : importRows ? "Review import" : "Import previous research"}</h2><p className="mt-1 text-sm text-slate-500">{importName || "Excel workbook or CSV file"}</p></div><button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} aria-label="Close import dialog" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18} /></button></header>
       <div className="space-y-4 p-5">{importError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{importError}</p>}
-        {importSummary ? <><div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-emerald-50 p-3"><p className="text-xl font-bold text-emerald-700">{importSummary.imported}</p><p className="text-xs text-emerald-700">Imported</p></div><div className="rounded-lg bg-slate-100 p-3"><p className="text-xl font-bold text-slate-700">{importSummary.skipped}</p><p className="text-xs text-slate-600">Duplicates skipped</p></div><div className="rounded-lg bg-red-50 p-3"><p className="text-xl font-bold text-red-700">{importSummary.failed}</p><p className="text-xs text-red-700">Could not import</p></div></div>{importSummary.rows.some((row) => row.status === "ERROR") && <div className="max-h-40 overflow-auto rounded-lg border border-slate-100 p-3 text-xs">{importSummary.rows.filter((row) => row.status === "ERROR").map((row) => <p key={row.row} className="py-1 text-red-700">Row {row.row}: {row.message}</p>)}</div>}<button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white">Done</button></> : <>
-          {importRows ? <><div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm text-violet-950">Found <strong>{importRows.length}</strong> research rows. Funding rows from a separate <strong>Funding</strong> sheet will attach to matching program rows. Existing exact matches will be skipped.</div><div className="max-h-64 overflow-auto rounded-xl border border-slate-100"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-[10px] uppercase text-slate-500"><tr><th className="p-2.5">Program</th><th className="p-2.5">School</th><th className="p-2.5">Country</th><th className="p-2.5">Funding options</th></tr></thead><tbody className="divide-y divide-slate-100">{importRows.slice(0, 12).map((row, index) => <tr key={index}><td className="p-2.5 font-medium">{row.title}</td><td className="p-2.5">{row.institutionName || "—"}</td><td className="p-2.5">{row.countryCode || "—"}</td><td className="p-2.5">{row.fundingOptions?.length ?? 0}</td></tr>)}</tbody></table>{importRows.length > 12 && <p className="px-3 py-2 text-xs text-slate-500">Showing 12 of {importRows.length} rows.</p>}</div><p className="text-xs text-slate-500">For best results, use the template. Import recognizes common school, course, fee, requirement, scholarship, and waiver column names.</p><button disabled={importing} onClick={() => void confirmImport()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Upload size={15} />{importing ? "Importing…" : `Import ${importRows.length} rows`}</button></> : <div><p className="text-sm text-slate-600">Select an Excel or CSV file. You can also download the two-sheet template to organize existing work first.</p><button onClick={() => void downloadTemplate()} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2]"><Download size={14} /> Download template</button></div>}
-          <button onClick={() => { setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Close</button>
+        {importSummary ? <><div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-emerald-50 p-3"><p className="text-xl font-bold text-emerald-700">{importSummary.imported}</p><p className="text-xs text-emerald-700">Imported</p></div><div className="rounded-lg bg-slate-100 p-3"><p className="text-xl font-bold text-slate-700">{importSummary.skipped}</p><p className="text-xs text-slate-600">Duplicates skipped</p></div><div className="rounded-lg bg-red-50 p-3"><p className="text-xl font-bold text-red-700">{importSummary.failed}</p><p className="text-xs text-red-700">Could not import</p></div></div>{importSummary.rows.some((row) => row.status === "ERROR") && <div className="max-h-40 overflow-auto rounded-lg border border-slate-100 p-3 text-xs">{importSummary.rows.filter((row) => row.status === "ERROR").map((row) => <p key={row.row} className="py-1 text-red-700">Row {row.row}: {row.message}</p>)}</div>}<button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white">Done</button></> : <>
+          {importRows ? <><div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm text-violet-950">Found <strong>{importRows.length}</strong> research rows. Funding rows from a separate <strong>Funding</strong> sheet will attach to matching program rows. Existing exact matches will be skipped.</div><div className="max-h-64 overflow-auto rounded-xl border border-slate-100"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-[10px] uppercase text-slate-500"><tr><th className="p-2.5">Program</th><th className="p-2.5">School</th><th className="p-2.5">Country</th><th className="p-2.5">Funding options</th></tr></thead><tbody className="divide-y divide-slate-100">{importRows.slice(0, 12).map((row, index) => <tr key={index}><td className="p-2.5 font-medium">{row.title}</td><td className="p-2.5">{row.institutionName || "—"}</td><td className="p-2.5">{row.countryCode || "—"}</td><td className="p-2.5">{row.fundingOptions?.length ?? 0}</td></tr>)}</tbody></table>{importRows.length > 12 && <p className="px-3 py-2 text-xs text-slate-500">Showing 12 of {importRows.length} rows.</p>}</div><p className="text-xs text-slate-500">For best results, use the template. Import recognizes common school, course, fee, requirement, scholarship, and waiver column names.</p><button disabled={importing} onClick={() => void confirmImport()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Upload size={15} />{importing ? "Importing…" : `Import ${importRows.length} rows`}</button></> : <div><p className="text-sm text-slate-600">Select an Excel or CSV file. You can also download the two-sheet template to organize existing work first.</p><div className="mt-3 flex flex-wrap gap-2"><button onClick={() => document.getElementById("research-import-file")?.click()} className="inline-flex items-center gap-2 rounded-lg bg-[#6722a2] px-3 py-2 text-xs font-semibold text-white"><FileUp size={14} /> Choose file</button><button onClick={() => void downloadTemplate()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2]"><Download size={14} /> Download template</button></div></div>}
+          <button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Close</button>
         </>}
       </div></section></div>}
   </section>;
