@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Query, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import { AdminOnlyGuard } from "../auth/admin-only.guard.js";
 import { SetGoogleCalendarDto } from "./connect-admin.dto.js";
 import { GoogleCalendarService } from "./google-calendar.service.js";
 
@@ -22,31 +23,31 @@ export class GoogleCalendarController {
   }
 
   @Get("admin/google-calendar")
-  @UseGuards(AdminSessionGuard)
+  @UseGuards(AdminSessionGuard, AdminOnlyGuard)
   status() {
     return this.googleCalendar.getStatus();
   }
 
   @Get("admin/google-calendar/authorize")
-  @UseGuards(AdminSessionGuard)
+  @UseGuards(AdminSessionGuard, AdminOnlyGuard)
   async authorize() {
     return { authorizationUrl: await this.googleCalendar.authorizationUrl() };
   }
 
   @Post("admin/google-calendar/calendar")
-  @UseGuards(AdminSessionGuard)
+  @UseGuards(AdminSessionGuard, AdminOnlyGuard)
   setCalendarId(@Body() dto: SetGoogleCalendarDto) {
     return this.googleCalendar.setCalendarId(dto.calendarId);
   }
 
   @Post("admin/google-calendar/sync")
-  @UseGuards(AdminSessionGuard)
+  @UseGuards(AdminSessionGuard, AdminOnlyGuard)
   syncAllEvents() {
     return this.googleCalendar.syncAllEvents();
   }
 
   @Post("admin/google-calendar/disconnect")
-  @UseGuards(AdminSessionGuard)
+  @UseGuards(AdminSessionGuard, AdminOnlyGuard)
   disconnect() {
     return this.googleCalendar.disconnect();
   }

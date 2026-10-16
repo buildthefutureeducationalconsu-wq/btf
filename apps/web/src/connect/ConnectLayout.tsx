@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Activity, Bell, BookOpen, ChevronDown, CircleHelp, Home, LogOut, Menu, MessageSquare, Search, Settings, Users, X } from "lucide-react";
 import { BtfLogo } from "../components/BtfLogo.js";
@@ -29,6 +29,12 @@ export function ConnectLayout() {
   const [search, setSearch] = useState(new URLSearchParams(location.search).get("q") ?? "");
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const showConnectTabs = location.pathname.startsWith("/admin/connect");
+
+  useEffect(() => {
+    const adminOnlySection = showConnectTabs || location.pathname.startsWith("/admin/team");
+    if (!checking && user?.role === "STAFF" && adminOnlySection) navigate("/admin/tasks", { replace: true });
+  }, [checking, location.pathname, navigate, showConnectTabs, user?.role]);
 
   async function signOut() {
     await requestApi<void>("/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -63,10 +69,12 @@ export function ConnectLayout() {
               <Icon size={17} /> {label}
             </button>
           ))}
-          <NavLink to="/admin/connect/overview" onClick={() => setMobileOpen(false)} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${isActive || location.pathname.startsWith("/admin/connect") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}>
+          <NavLink to="/admin/connect/overview" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/connect") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}>
             <Users size={17} /> Connect <span className="ml-auto size-1.5 rounded-full bg-[#f0a000]" />
           </NavLink>
-          {otherNavigation.slice(2).map(({ label, icon: Icon }) => (
+          <NavLink to="/admin/tasks" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/tasks") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookOpen size={17} /> Tasks</NavLink>
+          {user.role === "ADMIN" && <NavLink to="/admin/team" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/team") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Users size={17} /> Team</NavLink>}
+          {otherNavigation.slice(3).map(({ label, icon: Icon }) => (
             <button key={label} type="button" disabled className="flex min-h-10 w-full cursor-not-allowed items-center gap-3 rounded-xl px-3 text-left text-sm text-white/45" title={`${label} is not available yet`}>
               <Icon size={17} /> {label}
             </button>
@@ -95,7 +103,7 @@ export function ConnectLayout() {
             <input aria-label="Search staff and cards" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Search staff and cards…" value={search} onChange={(event) => setSearch(event.target.value)} />
           </form>
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <span className="hidden items-center gap-2 rounded-full border border-[#eeeae6] bg-white px-3 py-1.5 text-xs text-slate-600 sm:inline-flex"><span className="size-2 rounded-full bg-emerald-500" /> Admin session active</span>
+            <span className="hidden items-center gap-2 rounded-full border border-[#eeeae6] bg-white px-3 py-1.5 text-xs text-slate-600 sm:inline-flex"><span className="size-2 rounded-full bg-emerald-500" /> Workspace session active</span>
             <button className="rounded-full p-2 text-slate-500 hover:bg-black/5" aria-label="Notifications (coming soon)" title="Notifications coming soon" disabled><Bell size={18} /></button>
             <a className="rounded-full p-2 text-slate-500 hover:bg-black/5" href="https://www.btfeducationalconsult.com/" target="_blank" rel="noreferrer" aria-label="BTF website and support"><CircleHelp size={18} /></a>
             <div className="relative">
@@ -111,9 +119,9 @@ export function ConnectLayout() {
         </header>
 
         <main className="mx-auto max-w-[1600px] px-4 pb-10 sm:px-6 lg:px-8">
-          <nav aria-label="Connect sections" className="-mx-4 flex h-[52px] overflow-x-auto border-b border-[#eeeae6] px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          {showConnectTabs && <nav aria-label="Connect sections" className="-mx-4 flex h-[52px] overflow-x-auto border-b border-[#eeeae6] px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
             {tabs.map((tab) => <NavLink key={tab.to} to={tab.to} onClick={() => { setMobileOpen(false); setProfileOpen(false); }} className={({ isActive }) => `flex h-full shrink-0 items-center border-b-2 px-3 text-sm transition ${isActive ? "border-[#6722a2] font-semibold text-[#6722a2]" : "border-transparent text-slate-500 hover:text-slate-900"}`}>{tab.label}</NavLink>)}
-          </nav>
+          </nav>}
           <Outlet />
         </main>
       </div>

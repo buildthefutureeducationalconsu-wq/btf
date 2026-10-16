@@ -36,7 +36,7 @@ export function AdminLoginPage() {
         </div>
         <div className="mt-8">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8a42c4]">BTF Connect admin</p>
-          <h1 className="mt-2 text-2xl font-bold">Sign in to manage staff cards</h1>
+          <h1 className="mt-2 text-2xl font-bold">Sign in to your BTF workspace</h1>
         </div>
         <form className="mt-6 space-y-4" onSubmit={signIn}>
           <label className="block text-sm font-medium">Email<input className="form-input" name="email" type="email" autoComplete="username" required /></label>
@@ -44,7 +44,7 @@ export function AdminLoginPage() {
           {error && <p className="text-sm font-medium text-red-700" role="alert">{error}</p>}
           <button className="min-h-12 w-full rounded-xl bg-[#6722a2] px-4 text-sm font-bold text-white transition hover:bg-[#541985] disabled:opacity-60" disabled={submitting}>{submitting ? "Signing in…" : "Sign in"}</button>
         </form>
-        <p className="mt-5 flex items-center gap-2 text-xs text-slate-500"><ShieldCheck size={15} /> Admin-only access. Sessions expire after seven days.</p>
+        <p className="mt-5 flex items-center gap-2 text-xs text-slate-500"><ShieldCheck size={15} /> Access is role-based. Sessions expire after seven days.</p>
       </section>
     </main>
   );

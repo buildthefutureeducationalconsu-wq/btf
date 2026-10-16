@@ -7,6 +7,8 @@ import { ConnectCardsPage, ConnectOverviewPage, ConnectPlaceholderPage } from ".
 import { ConnectEventsPage } from "./connect/pages/ConnectEventsPage.js";
 import { ConnectLeadsPage } from "./connect/pages/ConnectLeadsPage.js";
 import { PublicCardPage } from "./connect/PublicCardPage.js";
+import { TeamPage } from "./workspace/TeamPage.js";
+import { TasksPage } from "./workspace/TasksPage.js";
 
 function Welcome() {
   return (
@@ -34,6 +36,8 @@ export default function App() {
         <Route path="leads" element={<ConnectLeadsPage />} />
         <Route path="analytics" element={<ConnectPlaceholderPage title="Analytics" />} />
       </Route>
+      <Route path="/admin/tasks" element={<ConnectLayout />}><Route index element={<TasksPage />} /></Route>
+      <Route path="/admin/team" element={<ConnectLayout />}><Route index element={<TeamPage />} /></Route>
       <Route path="/admin/staff" element={<Navigate to="/admin/connect/staff" replace />} />
       <Route path="/admin" element={<Navigate to="/admin/connect/overview" replace />} />
       <Route path="/" element={<Welcome />} />

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import { AdminOnlyGuard } from "../auth/admin-only.guard.js";
 import {
   CreateCardDto,
   CreateConnectEventDto,
@@ -13,7 +14,7 @@ import {
 import { ConnectAdminService } from "./connect-admin.service.js";
 
 @Controller("connect/admin")
-@UseGuards(AdminSessionGuard)
+@UseGuards(AdminSessionGuard, AdminOnlyGuard)
 export class ConnectAdminController {
   constructor(private readonly connectAdminService: ConnectAdminService) {}
 

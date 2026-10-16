@@ -14,7 +14,7 @@ export class AuthService {
       ? await argon2.verify(user.passwordHash, password).catch(() => false)
       : false;
 
-    if (!user || !user.isActive || user.role !== "ADMIN" || !validPassword) {
+    if (!user || !user.isActive || !validPassword) {
       throw new UnauthorizedException("Invalid email or password.");
     }
 
