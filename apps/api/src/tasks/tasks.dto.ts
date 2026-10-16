@@ -3,6 +3,10 @@ import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsOptional, IsString, IsUU
 import { TaskPriority, TaskStatus } from "../generated/prisma/client.js";
 
 export class CreateTaskDto {
+  @IsOptional()
+  @IsUUID("4")
+  projectId?: string;
+
   @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
   @IsString()
   @MinLength(2)

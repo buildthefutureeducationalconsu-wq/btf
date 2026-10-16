@@ -54,7 +54,7 @@ export class AuthService {
       },
     });
 
-    if (!session || session.expiresAt <= new Date() || !session.user.isActive || session.user.role !== "ADMIN") {
+    if (!session || session.expiresAt <= new Date() || !session.user.isActive) {
       return null;
     }
 

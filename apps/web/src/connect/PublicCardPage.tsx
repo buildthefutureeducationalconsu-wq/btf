@@ -13,7 +13,7 @@ import {
 import { z } from "zod";
 import { BtfLogo } from "../components/BtfLogo.js";
 
-const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3010/api/v1";
+const apiBase = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 const scheduleUrl = "https://www.btfeducationalconsult.com/schedule";
 
 const leadSchema = z

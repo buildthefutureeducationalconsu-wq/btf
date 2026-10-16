@@ -1,4 +1,4 @@
-const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3010/api/v1";
+const apiBase = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export async function requestApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {

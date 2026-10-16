@@ -10,5 +10,14 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
-  server: { port: 5173 },
+  server: {
+    host: "0.0.0.0",
+    port: 5173,
+    proxy: {
+      "/api/v1": {
+        target: "http://localhost:3010",
+        changeOrigin: false,
+      },
+    },
+  },
 });

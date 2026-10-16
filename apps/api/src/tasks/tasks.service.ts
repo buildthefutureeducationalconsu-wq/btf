@@ -36,7 +36,9 @@ export class TasksService {
       if (members.length !== assigneeIds.length) throw new BadRequestException("One or more selected team members are unavailable.");
     }
 
-    const projectId = await this.getDefaultProjectId(identity.id);
+    const projectId = dto.projectId ?? await this.getDefaultProjectId(identity.id);
+    const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
+    if (!project) throw new BadRequestException("Selected project was not found.");
     return this.prisma.task.create({
       data: {
         projectId,
