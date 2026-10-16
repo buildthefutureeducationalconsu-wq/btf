@@ -8,6 +8,7 @@ const include = {
   organization: { select: { id: true, name: true, countryCode: true, website: true } },
   owner: { select: { id: true, displayName: true, email: true } },
   createdBy: { select: { id: true, displayName: true } },
+  fundingOptions: { orderBy: { type: "asc" as const } },
 } as const;
 
 @Injectable()
@@ -57,6 +58,11 @@ export class ResearchService {
         admissionRequirements: dto.admissionRequirements || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
         sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY, verifiedAt,
         ownerId, createdById: identity.id,
+        fundingOptions: dto.fundingOptions?.length ? { create: dto.fundingOptions.map((option) => ({
+          name: option.name, type: option.type, amount: option.amount ?? null, currency: option.currency?.toUpperCase() || null,
+          eligibility: option.eligibility || null, deadline: option.deadline ? new Date(`${option.deadline.slice(0, 10)}T00:00:00.000Z`) : null,
+          sourceUrl: option.sourceUrl || null,
+        })) } : undefined,
       }, include,
     });
   }
@@ -79,6 +85,11 @@ export class ResearchService {
         sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY,
         verifiedAt: dto.verifiedAt ? new Date(dto.verifiedAt) : dto.status === ResearchStatus.VERIFIED ? (current.verifiedAt ?? new Date()) : null,
         ownerId: dto.ownerId || null,
+        fundingOptions: { deleteMany: {}, ...(dto.fundingOptions?.length ? { create: dto.fundingOptions.map((option) => ({
+          name: option.name, type: option.type, amount: option.amount ?? null, currency: option.currency?.toUpperCase() || null,
+          eligibility: option.eligibility || null, deadline: option.deadline ? new Date(`${option.deadline.slice(0, 10)}T00:00:00.000Z`) : null,
+          sourceUrl: option.sourceUrl || null,
+        })) } : {}) },
       }, include,
     });
   }

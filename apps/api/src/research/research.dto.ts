@@ -1,6 +1,31 @@
 import { Transform } from "class-transformer";
-import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, MinLength } from "class-validator";
-import { CrmServiceType, ResearchStatus } from "../generated/prisma/client.js";
+import { Type } from "class-transformer";
+import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
+import { CrmServiceType, ResearchFundingType, ResearchStatus } from "../generated/prisma/client.js";
+
+export class ResearchFundingOptionDto {
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString() @MinLength(2) @MaxLength(200)
+  name!: string;
+
+  @IsEnum(ResearchFundingType)
+  type!: ResearchFundingType;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
+  amount?: number | null;
+
+  @IsOptional() @IsString() @Length(3, 3)
+  currency?: string;
+
+  @IsOptional() @IsString() @MaxLength(4000)
+  eligibility?: string;
+
+  @IsOptional() @IsDateString()
+  deadline?: string | null;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  sourceUrl?: string;
+}
 
 export class CreateResearchEntryDto {
   @IsEnum(CrmServiceType)
@@ -58,6 +83,9 @@ export class CreateResearchEntryDto {
 
   @IsOptional() @IsUUID("4")
   ownerId?: string | null;
+
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => ResearchFundingOptionDto)
+  fundingOptions?: ResearchFundingOptionDto[];
 }
 
 export class UpdateResearchEntryDto extends CreateResearchEntryDto {}

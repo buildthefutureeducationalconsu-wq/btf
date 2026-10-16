@@ -6,6 +6,9 @@ import { requestApi } from "../lib/api.js";
 type ServiceType = "EDUCATIONAL_CONSULTANCY" | "EDTECH" | "TEACHER_TRAINING" | "CURRICULUM_SUPPORT" | "STUDENT_SUPPORT" | "STUDY_ABROAD" | "OTHER";
 type ResearchStatus = "TO_VERIFY" | "VERIFIED" | "NEEDS_UPDATE" | "ARCHIVED";
 type Member = { id: string; displayName: string };
+type FundingType = "SCHOLARSHIP" | "APPLICATION_FEE_WAIVER" | "TUITION_WAIVER" | "OTHER";
+type FundingOption = { name: string; type: FundingType; amount: string | number | null; currency: string | null; eligibility: string | null; deadline: string | null; sourceUrl: string | null };
+type FundingOptionForm = { name: string; type: FundingType; amount: string; currency: string; eligibility: string; deadline: string; sourceUrl: string };
 type ResearchEntry = {
   id: string; serviceType: ServiceType; title: string; institutionName: string | null; countryCode: string | null;
   organization: { id: string; name: string; countryCode: string; website: string | null } | null;
@@ -13,13 +16,14 @@ type ResearchEntry = {
   tuitionCurrency: string | null; applicationFeeAmount: string | number | null; applicationFeeCurrency: string | null;
   admissionRequirements: string | null; fundingNotes: string | null; notes: string | null; sourceUrl: string | null;
   status: ResearchStatus; verifiedAt: string | null; updatedAt: string; owner: Member | null; createdBy: Member;
+  fundingOptions: FundingOption[];
 };
 type Options = { members: Member[]; countries: string[] };
 type FormState = {
   serviceType: ServiceType; title: string; institutionName: string; countryCode: string; subjectArea: string;
   degreeLevel: string; intake: string; tuitionAmount: string; tuitionCurrency: string; applicationFeeAmount: string;
   applicationFeeCurrency: string; admissionRequirements: string; fundingNotes: string; notes: string; sourceUrl: string;
-  status: ResearchStatus; verifiedAt: string; ownerId: string;
+  status: ResearchStatus; verifiedAt: string; ownerId: string; fundingOptions: FundingOptionForm[];
 };
 
 const serviceLabels: Record<ServiceType, string> = {
@@ -28,10 +32,11 @@ const serviceLabels: Record<ServiceType, string> = {
 };
 const statuses: ResearchStatus[] = ["TO_VERIFY", "VERIFIED", "NEEDS_UPDATE", "ARCHIVED"];
 const statusLabels: Record<ResearchStatus, string> = { TO_VERIFY: "To verify", VERIFIED: "Verified", NEEDS_UPDATE: "Needs update", ARCHIVED: "Archived" };
+const fundingTypes: Array<{ value: FundingType; label: string }> = [{ value: "SCHOLARSHIP", label: "Scholarship" }, { value: "APPLICATION_FEE_WAIVER", label: "Application fee waiver" }, { value: "TUITION_WAIVER", label: "Tuition waiver" }, { value: "OTHER", label: "Other funding" }];
 const blankForm: FormState = {
   serviceType: "STUDY_ABROAD", title: "", institutionName: "", countryCode: "", subjectArea: "", degreeLevel: "", intake: "",
   tuitionAmount: "", tuitionCurrency: "USD", applicationFeeAmount: "", applicationFeeCurrency: "USD", admissionRequirements: "",
-  fundingNotes: "", notes: "", sourceUrl: "", status: "TO_VERIFY", verifiedAt: "", ownerId: "",
+  fundingNotes: "", notes: "", sourceUrl: "", status: "TO_VERIFY", verifiedAt: "", ownerId: "", fundingOptions: [],
 };
 
 function recordToForm(entry: ResearchEntry): FormState {
@@ -42,6 +47,7 @@ function recordToForm(entry: ResearchEntry): FormState {
     applicationFeeAmount: entry.applicationFeeAmount == null ? "" : String(entry.applicationFeeAmount), applicationFeeCurrency: entry.applicationFeeCurrency ?? "USD",
     admissionRequirements: entry.admissionRequirements ?? "", fundingNotes: entry.fundingNotes ?? "", notes: entry.notes ?? "", sourceUrl: entry.sourceUrl ?? "",
     status: entry.status, verifiedAt: entry.verifiedAt?.slice(0, 10) ?? "", ownerId: entry.owner?.id ?? "",
+    fundingOptions: (entry.fundingOptions ?? []).map((option) => ({ name: option.name, type: option.type, amount: option.amount == null ? "" : String(option.amount), currency: option.currency ?? "USD", eligibility: option.eligibility ?? "", deadline: option.deadline?.slice(0, 10) ?? "", sourceUrl: option.sourceUrl ?? "" })),
   };
 }
 
@@ -116,7 +122,7 @@ export function ResearchPage() {
         <td className="px-4 py-4 text-sm text-slate-700">{entry.institutionName || entry.organization?.name || "—"}</td>
         <td className="px-4 py-4 text-sm text-slate-700">{entry.countryCode || "—"}{entry.intake && <span className="mt-1 block text-xs text-slate-400">{entry.intake}</span>}</td>
         <td className="px-4 py-4 text-xs text-slate-600"><span className="block">Tuition: {money(entry.tuitionAmount, entry.tuitionCurrency)}</span><span className="mt-1 block">Application: {money(entry.applicationFeeAmount, entry.applicationFeeCurrency)}</span></td>
-        <td className="max-w-48 px-4 py-4 text-xs text-slate-600"><span className="line-clamp-2">{entry.fundingNotes || "No funding notes"}</span></td>
+        <td className="max-w-48 px-4 py-4 text-xs text-slate-600"><span className="line-clamp-2">{entry.fundingOptions?.length ? entry.fundingOptions.map((option) => `${option.name} · ${fundingTypes.find((item) => item.value === option.type)?.label ?? "Funding"}`).join("; ") : entry.fundingNotes || "No funding options"}</span></td>
         <td className="px-4 py-4"><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${entry.status === "VERIFIED" ? "bg-emerald-50 text-emerald-700" : entry.status === "ARCHIVED" ? "bg-slate-100 text-slate-500" : entry.status === "NEEDS_UPDATE" ? "bg-amber-50 text-amber-800" : "bg-violet-50 text-violet-700"}`}>{entry.status === "VERIFIED" && <CheckCircle2 size={12} />}{statusLabels[entry.status]}</span><span className="mt-1 block text-[10px] text-slate-400">{dateLabel(entry.verifiedAt)}</span></td>
         <td className="px-5 py-4 text-xs text-slate-600">{entry.owner?.displayName ?? "Unassigned"}</td>
       </tr>)}</tbody></table></div>}
@@ -134,6 +140,7 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const updateFunding = <K extends keyof FundingOptionForm>(index: number, key: K, value: FundingOptionForm[K]) => set("fundingOptions", form.fundingOptions.map((option, itemIndex) => itemIndex === index ? { ...option, [key]: value } : option));
   const studyAbroad = form.serviceType === "STUDY_ABROAD";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -150,6 +157,10 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
       admissionRequirements: form.admissionRequirements || undefined, fundingNotes: form.fundingNotes || undefined, notes: form.notes || undefined,
       sourceUrl: form.sourceUrl || undefined, verifiedAt: form.verifiedAt ? new Date(`${form.verifiedAt}T12:00:00`).toISOString() : null,
       ownerId: form.ownerId || null,
+      fundingOptions: form.fundingOptions.filter((option) => option.name.trim()).map((option) => ({
+        ...option, amount: option.amount ? Number(option.amount) : null, currency: option.amount ? option.currency : undefined,
+        eligibility: option.eligibility || undefined, deadline: option.deadline || null, sourceUrl: option.sourceUrl || undefined,
+      })),
     };
     try {
       await requestApi(entry ? `/research/${entry.id}` : "/research", { method: entry ? "PATCH" : "POST", body: JSON.stringify(payload) });
@@ -178,7 +189,10 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
           <MoneyField label="Application fee" amount={form.applicationFeeAmount} currency={form.applicationFeeCurrency} onAmount={(value) => set("applicationFeeAmount", value)} onCurrency={(value) => set("applicationFeeCurrency", value)} />
         </div></div>
         <Field label={studyAbroad ? "Admission requirements" : "Requirements / details"}><textarea className="research-input min-h-24 resize-y" maxLength={8000} value={form.admissionRequirements} onChange={(event) => set("admissionRequirements", event.target.value)} placeholder="Entry requirements, documents, test scores, eligibility…" /></Field>
-        <Field label="Scholarships, waivers & funding"><textarea className="research-input min-h-20 resize-y" maxLength={8000} value={form.fundingNotes} onChange={(event) => set("fundingNotes", event.target.value)} placeholder="Scholarship name, fee waiver, amount, eligibility, deadline…" /><span className="mt-1 block text-[11px] text-slate-400">Record each opportunity and eligibility or deadline in the notes.</span></Field>
+        <section className="rounded-xl border border-slate-100 p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-600">Scholarships & waivers</p><p className="mt-1 text-[11px] text-slate-400">Save each funding opportunity with its own criteria and deadline.</p></div><button type="button" onClick={() => set("fundingOptions", [...form.fundingOptions, blankFunding()])} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2] hover:bg-violet-50"><Plus size={14} /> Add opportunity</button></div>
+          {form.fundingOptions.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-500">No funding opportunities added.</p> : <div className="space-y-3">{form.fundingOptions.map((option, index) => <div key={index} className="rounded-xl border border-slate-200 bg-[#fdfcfb] p-3"><div className="grid gap-3 sm:grid-cols-2"><Field label="Opportunity name" required><input className="research-input" required value={option.name} onChange={(event) => updateFunding(index, "name", event.target.value)} placeholder="e.g. International Student Scholarship" /></Field><Field label="Type"><select className="research-input" value={option.type} onChange={(event) => updateFunding(index, "type", event.target.value as FundingType)}>{fundingTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></Field><MoneyField label="Award amount" amount={option.amount} currency={option.currency} onAmount={(value) => updateFunding(index, "amount", value)} onCurrency={(value) => updateFunding(index, "currency", value)} /><Field label="Deadline"><input className="research-input" type="date" value={option.deadline} onChange={(event) => updateFunding(index, "deadline", event.target.value)} /></Field><Field label="Eligibility"><input className="research-input" value={option.eligibility} onChange={(event) => updateFunding(index, "eligibility", event.target.value)} placeholder="Applicant type, grades, program…" /></Field><Field label="Funding source URL"><input className="research-input" type="url" value={option.sourceUrl} onChange={(event) => updateFunding(index, "sourceUrl", event.target.value)} placeholder="Official scholarship page" /></Field></div><button type="button" onClick={() => set("fundingOptions", form.fundingOptions.filter((_, itemIndex) => itemIndex !== index))} className="mt-2 text-xs font-semibold text-red-700 hover:underline">Remove opportunity</button></div>)}</div>}
+          <Field label="Other funding context"><textarea className="research-input mt-1.5 min-h-16 resize-y" maxLength={8000} value={form.fundingNotes} onChange={(event) => set("fundingNotes", event.target.value)} placeholder="General notes on available funding, combined awards, or fee waiver policies…" /></Field>
+        </section>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Official source URL"><div className="relative"><input className="research-input pr-9" type="url" maxLength={1000} value={form.sourceUrl} onChange={(event) => set("sourceUrl", event.target.value)} placeholder="https://university.edu/program" />{form.sourceUrl && <a aria-label="Open source link" href={form.sourceUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="absolute right-3 top-3 text-slate-400 hover:text-[#6722a2]"><ExternalLink size={15} /></a>}</div></Field>
           <Field label="Verification status"><select className="research-input" value={form.status} onChange={(event) => { const status = event.target.value as ResearchStatus; set("status", status); if (status === "VERIFIED" && !form.verifiedAt) set("verifiedAt", new Date().toISOString().slice(0, 10)); }} >{statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></Field>
           <Field label="Last verified"><input className="research-input" type="date" value={form.verifiedAt} onChange={(event) => set("verifiedAt", event.target.value)} /></Field>
@@ -196,3 +210,5 @@ function Field({ label, required, children }: { label: string; required?: boolea
 function MoneyField({ label, amount, currency, onAmount, onCurrency }: { label: string; amount: string; currency: string; onAmount: (v: string) => void; onCurrency: (v: string) => void }) {
   return <Field label={label}><span className="flex gap-2"><input aria-label={`${label} amount`} className="research-input min-w-0 flex-1" type="number" min="0" step="0.01" value={amount} onChange={(event) => onAmount(event.target.value)} placeholder="Amount" /><select aria-label={`${label} currency`} className="research-input w-24" value={currency} onChange={(event) => onCurrency(event.target.value)}>{["USD", "GBP", "EUR", "CAD", "AUD", "GHS"].map((code) => <option key={code}>{code}</option>)}</select></span></Field>;
 }
+
+function blankFunding(): FundingOptionForm { return { name: "", type: "SCHOLARSHIP", amount: "", currency: "USD", eligibility: "", deadline: "", sourceUrl: "" }; }

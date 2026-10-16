@@ -70,6 +70,15 @@ enum ResearchStatus {
   @@schema("crm")
 }
 
+enum ResearchFundingType {
+  SCHOLARSHIP
+  APPLICATION_FEE_WAIVER
+  TUITION_WAIVER
+  OTHER
+
+  @@schema("crm")
+}
+
 enum ProjectStatus {
   PLANNED
   ACTIVE
@@ -226,12 +235,32 @@ model ResearchEntry {
   organization          Organization?  @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   owner                 UserProfile?   @relation("ResearchOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   createdBy             UserProfile    @relation("ResearchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  fundingOptions        ResearchFundingOption[]
 
   @@index([serviceType, status, updatedAt])
   @@index([countryCode, subjectArea])
   @@index([organizationId])
   @@index([ownerId, status])
   @@map("research_entries")
+  @@schema("crm")
+}
+
+model ResearchFundingOption {
+  id              String             @id @default(uuid()) @db.Uuid
+  researchEntryId String             @map("research_entry_id") @db.Uuid
+  name            String             @db.VarChar(200)
+  type            ResearchFundingType
+  amount          Decimal?           @db.Decimal(12, 2)
+  currency        String?            @db.Char(3)
+  eligibility     String?
+  deadline        DateTime?          @db.Date
+  sourceUrl       String?            @map("source_url") @db.VarChar(1000)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  researchEntry   ResearchEntry      @relation(fields: [researchEntryId], references: [id], onDelete: Cascade)
+
+  @@index([researchEntryId, type])
+  @@map("research_funding_options")
   @@schema("crm")
 }
 
