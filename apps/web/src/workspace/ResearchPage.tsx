@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import type { ReactNode } from "react";
 import { BookMarked, CheckCircle2, CircleAlert, ExternalLink, Filter, GraduationCap, Plus, Search, ShieldCheck, X } from "lucide-react";
 import { requestApi } from "../lib/api.js";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.js";
 
 type ServiceType = "EDUCATIONAL_CONSULTANCY" | "EDTECH" | "TEACHER_TRAINING" | "CURRICULUM_SUPPORT" | "STUDENT_SUPPORT" | "STUDY_ABROAD" | "OTHER";
 type ResearchStatus = "TO_VERIFY" | "VERIFIED" | "NEEDS_UPDATE" | "ARCHIVED";
@@ -108,11 +109,56 @@ export function ResearchPage() {
     <section className="mt-6 overflow-hidden rounded-2xl border border-[#efebe7] bg-white">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div><h2 className="font-bold">Research library</h2><p className="mt-0.5 text-xs text-slate-500">Study abroad is the main collection. Use service type for other BTF work.</p></div>
-        <div className="flex flex-wrap gap-2">
-          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-slate-400"><Search size={15} /><span className="sr-only">Search research</span><input className="w-36 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 sm:w-48" placeholder="School, course, subject…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-2.5 text-slate-500"><Filter size={14} /><span className="sr-only">Service type</span><select className="max-w-36 bg-transparent text-xs text-slate-700 outline-none" value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}><option value="ALL">All services</option>{Object.entries(serviceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <label className="sr-only" htmlFor="research-country">Filter by destination</label><select id="research-country" className="h-10 max-w-36 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700" value={countryFilter} onChange={(event) => setCountryFilter(event.target.value)}><option value="ALL">All countries</option>{options.countries.map((country) => <option key={country} value={country}>{country}</option>)}</select>
-          <label className="sr-only" htmlFor="research-status">Filter by verification status</label><select id="research-status" className="h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All status</option>{statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-[#8a42c4] focus-within:ring-2 focus-within:ring-[#8a42c4]/15"><Search size={15} /><span className="sr-only">Search research</span><input className="w-36 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 sm:w-48" placeholder="School, course, subject…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <div className="w-44">
+            <Select value={serviceFilter} onValueChange={setServiceFilter}>
+              <SelectTrigger aria-label="Service type" className="h-10 text-xs text-slate-700">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Filter size={13} className="shrink-0 text-slate-400" />
+                  <SelectValue placeholder="All services" />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All services</SelectItem>
+                {Object.entries(serviceLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-36">
+            <Select value={countryFilter} onValueChange={setCountryFilter}>
+              <SelectTrigger aria-label="Filter by destination" className="h-10 text-xs text-slate-700">
+                <SelectValue placeholder="All countries" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All countries</SelectItem>
+                {options.countries.map((country) => (
+                  <SelectItem key={country} value={country}>
+                    {country}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-36">
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger aria-label="Filter by verification status" className="h-10 text-xs text-slate-700">
+                <SelectValue placeholder="All status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All status</SelectItem>
+                {statuses.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {statusLabels[status]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </header>
       {loading ? <p className="p-6 text-sm text-slate-500">Loading research…</p> : entries.length === 0 ? (
@@ -175,14 +221,41 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
       <form onSubmit={(event) => void submit(event)} className="min-h-0 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Service area"><select className="research-input" value={form.serviceType} onChange={(event) => set("serviceType", event.target.value as ServiceType)}>{Object.entries(serviceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+          <Field label="Service area">
+            <Select value={form.serviceType} onValueChange={(value) => set("serviceType", value as ServiceType)}>
+              <SelectTrigger className="h-10 w-full text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(serviceLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           <Field label={studyAbroad ? "Program / course" : "Research topic"} required><input className="research-input" required minLength={2} maxLength={240} value={form.title} onChange={(event) => set("title", event.target.value)} placeholder={studyAbroad ? "e.g. BSc Nursing" : "e.g. Teacher certification requirements"} /></Field>
           <Field label={studyAbroad ? "School / institution" : "Provider / institution"}><input className="research-input" maxLength={200} value={form.institutionName} onChange={(event) => set("institutionName", event.target.value)} placeholder="Name of school or organization" /></Field>
           <Field label="Destination country"><input className="research-input uppercase" maxLength={2} minLength={2} value={form.countryCode} onChange={(event) => set("countryCode", event.target.value.replace(/[^a-z]/gi, "").slice(0, 2))} placeholder="e.g. CA, GB, US" /></Field>
           <Field label={studyAbroad ? "Subject area" : "Topic / specialization"}><input className="research-input" maxLength={160} value={form.subjectArea} onChange={(event) => set("subjectArea", event.target.value)} placeholder={studyAbroad ? "Health sciences, nursing…" : "Area of interest"} /></Field>
           <Field label={studyAbroad ? "Degree / level" : "Level / audience"}><input className="research-input" maxLength={100} value={form.degreeLevel} onChange={(event) => set("degreeLevel", event.target.value)} placeholder="Undergraduate, postgraduate…" /></Field>
           <Field label="Intake / period"><input className="research-input" maxLength={120} value={form.intake} onChange={(event) => set("intake", event.target.value)} placeholder="e.g. Fall 2027" /></Field>
-          <Field label="Research owner"><select className="research-input" value={form.ownerId} onChange={(event) => set("ownerId", event.target.value)}><option value="">Unassigned</option>{members.map((member) => <option key={member.id} value={member.id}>{member.displayName}</option>)}</select></Field>
+          <Field label="Research owner">
+            <Select value={form.ownerId || "UNASSIGNED"} onValueChange={(value) => set("ownerId", value === "UNASSIGNED" ? "" : value)}>
+              <SelectTrigger className="h-10 w-full text-sm">
+                <SelectValue placeholder="Unassigned" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="UNASSIGNED">Unassigned</SelectItem>
+                {members.map((member) => (
+                  <SelectItem key={member.id} value={member.id}>
+                    {member.displayName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
         </div>
         <div className="rounded-xl border border-slate-100 p-4"><p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Costs</p><div className="grid gap-4 sm:grid-cols-2">
           <MoneyField label="Tuition / service cost" amount={form.tuitionAmount} currency={form.tuitionCurrency} onAmount={(value) => set("tuitionAmount", value)} onCurrency={(value) => set("tuitionCurrency", value)} />
@@ -190,11 +263,24 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
         </div></div>
         <Field label={studyAbroad ? "Admission requirements" : "Requirements / details"}><textarea className="research-input min-h-24 resize-y" maxLength={8000} value={form.admissionRequirements} onChange={(event) => set("admissionRequirements", event.target.value)} placeholder="Entry requirements, documents, test scores, eligibility…" /></Field>
         <section className="rounded-xl border border-slate-100 p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-600">Scholarships & waivers</p><p className="mt-1 text-[11px] text-slate-400">Save each funding opportunity with its own criteria and deadline.</p></div><button type="button" onClick={() => set("fundingOptions", [...form.fundingOptions, blankFunding()])} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2] hover:bg-violet-50"><Plus size={14} /> Add opportunity</button></div>
-          {form.fundingOptions.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-500">No funding opportunities added.</p> : <div className="space-y-3">{form.fundingOptions.map((option, index) => <div key={index} className="rounded-xl border border-slate-200 bg-[#fdfcfb] p-3"><div className="grid gap-3 sm:grid-cols-2"><Field label="Opportunity name" required><input className="research-input" required value={option.name} onChange={(event) => updateFunding(index, "name", event.target.value)} placeholder="e.g. International Student Scholarship" /></Field><Field label="Type"><select className="research-input" value={option.type} onChange={(event) => updateFunding(index, "type", event.target.value as FundingType)}>{fundingTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></Field><MoneyField label="Award amount" amount={option.amount} currency={option.currency} onAmount={(value) => updateFunding(index, "amount", value)} onCurrency={(value) => updateFunding(index, "currency", value)} /><Field label="Deadline"><input className="research-input" type="date" value={option.deadline} onChange={(event) => updateFunding(index, "deadline", event.target.value)} /></Field><Field label="Eligibility"><input className="research-input" value={option.eligibility} onChange={(event) => updateFunding(index, "eligibility", event.target.value)} placeholder="Applicant type, grades, program…" /></Field><Field label="Funding source URL"><input className="research-input" type="url" value={option.sourceUrl} onChange={(event) => updateFunding(index, "sourceUrl", event.target.value)} placeholder="Official scholarship page" /></Field></div><button type="button" onClick={() => set("fundingOptions", form.fundingOptions.filter((_, itemIndex) => itemIndex !== index))} className="mt-2 text-xs font-semibold text-red-700 hover:underline">Remove opportunity</button></div>)}</div>}
+          {form.fundingOptions.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-500">No funding opportunities added.</p> : <div className="space-y-3">{form.fundingOptions.map((option, index) => <div key={index} className="rounded-xl border border-slate-200 bg-[#fdfcfb] p-3"><div className="grid gap-3 sm:grid-cols-2"><Field label="Opportunity name" required><input className="research-input" required value={option.name} onChange={(event) => updateFunding(index, "name", event.target.value)} placeholder="e.g. International Student Scholarship" /></Field><Field label="Type"><Select value={option.type} onValueChange={(value) => updateFunding(index, "type", value as FundingType)}><SelectTrigger className="h-10 w-full text-sm"><SelectValue /></SelectTrigger><SelectContent>{fundingTypes.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent></Select></Field><MoneyField label="Award amount" amount={option.amount} currency={option.currency} onAmount={(value) => updateFunding(index, "amount", value)} onCurrency={(value) => updateFunding(index, "currency", value)} /><Field label="Deadline"><input className="research-input" type="date" value={option.deadline} onChange={(event) => updateFunding(index, "deadline", event.target.value)} /></Field><Field label="Eligibility"><input className="research-input" value={option.eligibility} onChange={(event) => updateFunding(index, "eligibility", event.target.value)} placeholder="Applicant type, grades, program…" /></Field><Field label="Funding source URL"><input className="research-input" type="url" value={option.sourceUrl} onChange={(event) => updateFunding(index, "sourceUrl", event.target.value)} placeholder="Official scholarship page" /></Field></div><button type="button" onClick={() => set("fundingOptions", form.fundingOptions.filter((_, itemIndex) => itemIndex !== index))} className="mt-2 text-xs font-semibold text-red-700 hover:underline">Remove opportunity</button></div>)}</div>}
           <Field label="Other funding context"><textarea className="research-input mt-1.5 min-h-16 resize-y" maxLength={8000} value={form.fundingNotes} onChange={(event) => set("fundingNotes", event.target.value)} placeholder="General notes on available funding, combined awards, or fee waiver policies…" /></Field>
         </section>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Official source URL"><div className="relative"><input className="research-input pr-9" type="url" maxLength={1000} value={form.sourceUrl} onChange={(event) => set("sourceUrl", event.target.value)} placeholder="https://university.edu/program" />{form.sourceUrl && <a aria-label="Open source link" href={form.sourceUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="absolute right-3 top-3 text-slate-400 hover:text-[#6722a2]"><ExternalLink size={15} /></a>}</div></Field>
-          <Field label="Verification status"><select className="research-input" value={form.status} onChange={(event) => { const status = event.target.value as ResearchStatus; set("status", status); if (status === "VERIFIED" && !form.verifiedAt) set("verifiedAt", new Date().toISOString().slice(0, 10)); }} >{statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></Field>
+          <Field label="Verification status">
+            <Select value={form.status} onValueChange={(value) => { const status = value as ResearchStatus; set("status", status); if (status === "VERIFIED" && !form.verifiedAt) set("verifiedAt", new Date().toISOString().slice(0, 10)); }}>
+              <SelectTrigger className="h-10 w-full text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statuses.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {statusLabels[status]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           <Field label="Last verified"><input className="research-input" type="date" value={form.verifiedAt} onChange={(event) => set("verifiedAt", event.target.value)} /></Field>
           <Field label="Additional notes"><textarea className="research-input min-h-10 resize-y" maxLength={8000} value={form.notes} onChange={(event) => set("notes", event.target.value)} placeholder="Internal context or next steps" /></Field>
         </div>
@@ -208,7 +294,36 @@ function Field({ label, required, children }: { label: string; required?: boolea
   return <label className="block text-xs font-semibold text-slate-700">{label}{required && <span className="ml-1 text-red-600">*</span>}<span className="mt-1.5 block">{children}</span></label>;
 }
 function MoneyField({ label, amount, currency, onAmount, onCurrency }: { label: string; amount: string; currency: string; onAmount: (v: string) => void; onCurrency: (v: string) => void }) {
-  return <Field label={label}><span className="flex gap-2"><input aria-label={`${label} amount`} className="research-input min-w-0 flex-1" type="number" min="0" step="0.01" value={amount} onChange={(event) => onAmount(event.target.value)} placeholder="Amount" /><select aria-label={`${label} currency`} className="research-input w-24" value={currency} onChange={(event) => onCurrency(event.target.value)}>{["USD", "GBP", "EUR", "CAD", "AUD", "GHS"].map((code) => <option key={code}>{code}</option>)}</select></span></Field>;
+  return (
+    <Field label={label}>
+      <div className="flex items-center gap-2">
+        <input
+          aria-label={`${label} amount`}
+          className="research-input no-spin min-w-0 flex-1"
+          type="number"
+          min="0"
+          step="0.01"
+          value={amount}
+          onChange={(event) => onAmount(event.target.value)}
+          placeholder="0.00"
+        />
+        <div className="w-28 shrink-0">
+          <Select value={currency || "USD"} onValueChange={onCurrency}>
+            <SelectTrigger aria-label={`${label} currency`} className="h-10 w-full font-medium">
+              <SelectValue placeholder="USD" />
+            </SelectTrigger>
+            <SelectContent>
+              {["USD", "GBP", "EUR", "CAD", "AUD", "GHS"].map((code) => (
+                <SelectItem key={code} value={code}>
+                  {code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </Field>
+  );
 }
 
 function blankFunding(): FundingOptionForm { return { name: "", type: "SCHOLARSHIP", amount: "", currency: "USD", eligibility: "", deadline: "", sourceUrl: "" }; }
