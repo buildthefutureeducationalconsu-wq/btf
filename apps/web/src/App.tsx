@@ -10,6 +10,7 @@ import { PublicCardPage } from "./connect/PublicCardPage.js";
 import { TeamPage } from "./workspace/TeamPage.js";
 import { TasksPage } from "./workspace/TasksPage.js";
 import { ProjectDetailPage, ProjectsPage } from "./workspace/ProjectsPage.js";
+import { ResearchPage } from "./workspace/ResearchPage.js";
 
 function Welcome() {
   return (
@@ -41,6 +42,7 @@ export default function App() {
       <Route path="/admin/projects" element={<ConnectLayout />}><Route index element={<ProjectsPage />} /></Route>
       <Route path="/admin/projects/:projectId" element={<ConnectLayout />}><Route index element={<ProjectDetailPage />} /></Route>
       <Route path="/admin/team" element={<ConnectLayout />}><Route index element={<TeamPage />} /></Route>
+      <Route path="/admin/research" element={<ConnectLayout />}><Route index element={<ResearchPage />} /></Route>
       <Route path="/admin/staff" element={<Navigate to="/admin/connect/staff" replace />} />
       <Route path="/admin" element={<Navigate to="/admin/connect/overview" replace />} />
       <Route path="/" element={<Welcome />} />

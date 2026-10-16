@@ -1,0 +1,29 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import type { AdminRequest } from "../auth/auth.types.js";
+import { CreateResearchEntryDto, UpdateResearchEntryDto } from "./research.dto.js";
+import { ResearchService } from "./research.service.js";
+
+@Controller("research")
+@UseGuards(AdminSessionGuard)
+export class ResearchController {
+  constructor(private readonly researchService: ResearchService) {}
+
+  @Get()
+  list(@Query("q") query?: string, @Query("service") service?: string, @Query("country") country?: string, @Query("status") status?: string) {
+    return this.researchService.list({ query, service, country, status });
+  }
+
+  @Get("options")
+  options() { return this.researchService.options(); }
+
+  @Post()
+  create(@Req() request: AdminRequest, @Body() dto: CreateResearchEntryDto) {
+    return this.researchService.create(request.adminIdentity!, dto);
+  }
+
+  @Patch(":id")
+  update(@Param("id", new ParseUUIDPipe()) id: string, @Body() dto: UpdateResearchEntryDto) {
+    return this.researchService.update(id, dto);
+  }
+}

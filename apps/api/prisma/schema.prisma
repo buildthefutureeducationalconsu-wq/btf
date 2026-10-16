@@ -61,6 +61,15 @@ enum CrmServiceType {
   @@schema("crm")
 }
 
+enum ResearchStatus {
+  TO_VERIFY
+  VERIFIED
+  NEEDS_UPDATE
+  ARCHIVED
+
+  @@schema("crm")
+}
+
 enum ProjectStatus {
   PLANNED
   ACTIVE
@@ -101,6 +110,8 @@ model UserProfile {
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   ownedProjects  Project[]       @relation("ProjectOwner")
+  researchEntries ResearchEntry[] @relation("ResearchOwner")
+  createdResearchEntries ResearchEntry[] @relation("ResearchCreator")
   createdTasks   Task[]          @relation("TaskCreator")
   taskAssignments TaskAssignee[]
   sessions       AdminSession[]
@@ -135,6 +146,7 @@ model Organization {
   contacts     OrganizationContact[]
   opportunities Opportunity[]
   projects     Project[]
+  researchEntries ResearchEntry[]
 
   @@index([name])
   @@map("organizations")
@@ -184,6 +196,42 @@ model Opportunity {
   @@index([stage, targetCloseDate])
   @@index([organizationId])
   @@map("opportunities")
+  @@schema("crm")
+}
+
+model ResearchEntry {
+  id                    String         @id @default(uuid()) @db.Uuid
+  serviceType           CrmServiceType  @map("service_type")
+  title                 String         @db.VarChar(240)
+  institutionName       String?        @map("institution_name") @db.VarChar(200)
+  organizationId        String?        @map("organization_id") @db.Uuid
+  countryCode           String?        @map("country_code") @db.Char(2)
+  subjectArea           String?        @map("subject_area") @db.VarChar(160)
+  degreeLevel           String?        @map("degree_level") @db.VarChar(100)
+  intake                String?        @db.VarChar(120)
+  tuitionAmount         Decimal?       @map("tuition_amount") @db.Decimal(12, 2)
+  tuitionCurrency       String?        @map("tuition_currency") @db.Char(3)
+  applicationFeeAmount  Decimal?       @map("application_fee_amount") @db.Decimal(12, 2)
+  applicationFeeCurrency String?       @map("application_fee_currency") @db.Char(3)
+  admissionRequirements String?        @map("admission_requirements")
+  fundingNotes          String?        @map("funding_notes")
+  notes                 String?
+  sourceUrl             String?        @map("source_url") @db.VarChar(1000)
+  status                ResearchStatus @default(TO_VERIFY)
+  verifiedAt            DateTime?      @map("verified_at") @db.Timestamptz(6)
+  ownerId               String?        @map("owner_id") @db.Uuid
+  createdById           String         @map("created_by_id") @db.Uuid
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization          Organization?  @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  owner                 UserProfile?   @relation("ResearchOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy             UserProfile    @relation("ResearchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([serviceType, status, updatedAt])
+  @@index([countryCode, subjectArea])
+  @@index([organizationId])
+  @@index([ownerId, status])
+  @@map("research_entries")
   @@schema("crm")
 }
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, BriefcaseBusiness, CalendarDays, CircleAlert, FolderKanban, Pencil, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, CalendarDays, CircleAlert, Columns3, FolderKanban, List, Pencil, Plus, Search, UserRound, X } from "lucide-react";
 import { requestApi } from "../lib/api.js";
+import { useAdminSession } from "../auth/useAdminSession.js";
 
 type ProjectStatus = "PLANNED" | "ACTIVE" | "BLOCKED" | "AT_RISK" | "COMPLETED" | "CANCELLED";
 type ServiceType = "EDUCATIONAL_CONSULTANCY" | "EDTECH" | "TEACHER_TRAINING" | "CURRICULUM_SUPPORT" | "STUDENT_SUPPORT" | "STUDY_ABROAD" | "OTHER";
@@ -27,7 +28,6 @@ type ProjectDetail = ProjectSummary & { tasks: ProjectTask[] };
 const statuses: ProjectStatus[] = ["PLANNED", "ACTIVE", "BLOCKED", "AT_RISK", "COMPLETED", "CANCELLED"];
 const statusLabels: Record<ProjectStatus, string> = { PLANNED: "Planned", ACTIVE: "Active", BLOCKED: "Blocked", AT_RISK: "At risk", COMPLETED: "Completed", CANCELLED: "Cancelled" };
 const serviceLabels: Record<ServiceType, string> = { EDUCATIONAL_CONSULTANCY: "Educational consultancy", EDTECH: "EdTech", TEACHER_TRAINING: "Teacher training", CURRICULUM_SUPPORT: "Curriculum support", STUDENT_SUPPORT: "Student support", STUDY_ABROAD: "Study abroad", OTHER: "Other" };
-const taskStatusLabels: Record<ProjectTask["status"], string> = { TODO: "To do", IN_PROGRESS: "In progress", REVIEW: "In review", DONE: "Done", BLOCKED: "Blocked" };
 
 function dateLabel(value: string | null) {
   if (!value) return "No date set";
@@ -116,11 +116,15 @@ export function ProjectsPage() {
 
 export function ProjectDetailPage() {
   const { projectId = "" } = useParams();
+  const { user } = useAdminSession();
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [options, setOptions] = useState<ProjectOptions>({ organizations: [], members: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
+  const [view, setView] = useState<"LIST" | "BOARD" | "CALENDAR">("BOARD");
+  const [mineOnly, setMineOnly] = useState(false);
+  const [workingTaskId, setWorkingTaskId] = useState("");
 
   const load = useCallback(async () => {
     setError("");
@@ -144,6 +148,20 @@ export function ProjectDetailPage() {
 
   const doneTasks = project.tasks.filter((task) => task.status === "DONE").length;
   const taskPercent = project.tasks.length ? Math.round((doneTasks / project.tasks.length) * 100) : 0;
+  const visibleTasks = mineOnly && user ? project.tasks.filter((task) => task.assignees.some((assignee) => assignee.user.id === user.id)) : project.tasks;
+
+  async function changeTaskStatus(task: ProjectTask, status: ProjectTask["status"]) {
+    setWorkingTaskId(task.id);
+    setError("");
+    try {
+      await requestApi(`/tasks/${task.id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update task status.");
+    } finally {
+      setWorkingTaskId("");
+    }
+  }
 
   return (
     <section className="py-7">
@@ -158,12 +176,81 @@ export function ProjectDetailPage() {
       </div>
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-[#efebe7] bg-white">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div><h2 className="font-bold">Project tasks</h2><p className="mt-0.5 text-xs text-slate-500">Work assigned to this engagement.</p></div><Link to={`/admin/tasks?projectId=${project.id}`} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#6722a2] px-3 text-xs font-bold text-white hover:bg-[#541985]"><Plus size={14} /> Add task</Link></header>
-        {project.tasks.length === 0 ? <div className="grid min-h-44 place-items-center px-5 py-8 text-center"><div><FolderKanban className="mx-auto text-[#6722a2]" size={25} /><h3 className="mt-3 font-semibold">No tasks in this project</h3><p className="mt-1 text-sm text-slate-500">Add the first task to start coordinating this work.</p><Link to={`/admin/tasks?projectId=${project.id}`} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#6722a2]">Create a task <Plus size={14} /></Link></div></div> : <ul className="divide-y divide-slate-100">{project.tasks.map((task) => <li key={task.id} className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_140px_180px]"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{task.title}</h3><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{task.priority.toLowerCase()}</span></div>{task.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{task.description}</p>}<p className="mt-1 text-xs text-slate-400">Assigned to {task.assignees.length ? task.assignees.map((assignee) => assignee.user.displayName).join(", ") : "no one yet"}</p></div><p className="flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays size={14} />{dateLabel(task.dueDate)}</p><span className={`inline-flex h-fit w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold ${task.status === "DONE" ? "bg-emerald-50 text-emerald-700" : task.status === "BLOCKED" ? "bg-red-50 text-red-700" : "bg-violet-50 text-violet-700"}`}>{taskStatusLabels[task.status]}</span></li>)}</ul>}
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div><h2 className="font-bold">Project tasks</h2><p className="mt-0.5 text-xs text-slate-500">One task set, shown in the view that suits the work.</p></div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-lg border border-slate-200 p-1" aria-label="Task view">
+              {(["LIST", "BOARD", "CALENDAR"] as const).map((mode) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ${view === mode ? "bg-[#f2e8fb] text-[#6722a2]" : "text-slate-500 hover:bg-slate-50"}`}>{mode === "LIST" ? <List size={14} /> : mode === "BOARD" ? <Columns3 size={14} /> : <CalendarDays size={14} />}<span className="hidden sm:inline">{mode[0] + mode.slice(1).toLowerCase()}</span></button>)}
+            </div>
+            <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((current) => !current)} className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${mineOnly ? "border-[#6722a2] bg-[#f2e8fb] text-[#6722a2]" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}><UserRound size={14} /> Me</button>
+            <Link to={`/admin/tasks?projectId=${project.id}&create=1`} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#6722a2] px-3 text-xs font-bold text-white hover:bg-[#541985]"><Plus size={14} /> Add task</Link>
+          </div>
+        </header>
+        {project.tasks.length === 0 ? <div className="grid min-h-52 place-items-center px-5 py-8 text-center"><div><FolderKanban className="mx-auto text-[#6722a2]" size={25} /><h3 className="mt-3 font-semibold">No tasks in this project</h3><p className="mt-1 text-sm text-slate-500">Add the first task to start coordinating this work.</p><Link to={`/admin/tasks?projectId=${project.id}&create=1`} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#6722a2]">Create a task <Plus size={14} /></Link></div></div> : visibleTasks.length === 0 ? <div className="grid min-h-44 place-items-center px-5 py-8 text-center"><div><UserRound className="mx-auto text-[#6722a2]" size={25} /><h3 className="mt-3 font-semibold">No tasks assigned to you</h3><p className="mt-1 text-sm text-slate-500">Turn off Me to see every task in this project.</p></div></div> : view === "LIST" ? <ProjectTaskList tasks={visibleTasks} workingTaskId={workingTaskId} onStatusChange={changeTaskStatus} /> : view === "BOARD" ? <ProjectTaskBoard tasks={visibleTasks} workingTaskId={workingTaskId} onStatusChange={changeTaskStatus} /> : <ProjectTaskCalendar tasks={visibleTasks} workingTaskId={workingTaskId} onStatusChange={changeTaskStatus} />}
       </section>
       {editing && <EditProjectDialog project={project} options={options} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await load(); }} />}
     </section>
   );
+}
+
+function ProjectTaskList({ tasks, workingTaskId, onStatusChange }: { tasks: ProjectTask[]; workingTaskId: string; onStatusChange: (task: ProjectTask, status: ProjectTask["status"]) => void }) {
+  return <ul className="divide-y divide-slate-100">{tasks.map((task) => <li key={task.id} className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_140px_180px] md:items-center"><TaskSummary task={task} /><p className="flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays size={14} />{dateLabel(task.dueDate)}</p><TaskStatusSelect task={task} working={workingTaskId === task.id} onChange={onStatusChange} /></li>)}</ul>;
+}
+
+const boardColumns: Array<{ status: ProjectTask["status"]; title: string }> = [
+  { status: "TODO", title: "To do" },
+  { status: "IN_PROGRESS", title: "In progress" },
+  { status: "REVIEW", title: "Review" },
+  { status: "BLOCKED", title: "Blocked" },
+  { status: "DONE", title: "Done" },
+];
+
+function ProjectTaskBoard({ tasks, workingTaskId, onStatusChange }: { tasks: ProjectTask[]; workingTaskId: string; onStatusChange: (task: ProjectTask, status: ProjectTask["status"]) => void }) {
+  return <div className="overflow-x-auto p-4"><div className="grid min-w-[1100px] grid-cols-5 items-start gap-3">{boardColumns.map((column) => {
+    const columnTasks = tasks.filter((task) => task.status === column.status);
+    return <section key={column.status} className="min-h-64 rounded-xl bg-[#f8f7f5] p-2.5" aria-label={`${column.title}, ${columnTasks.length} tasks`}>
+      <header className="flex items-center justify-between px-1 pb-2.5"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">{column.title}</h3><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500">{columnTasks.length}</span></header>
+      <ul className="space-y-2">{columnTasks.map((task) => <li key={task.id} className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(20,20,20,0.03)]"><div className="flex items-start justify-between gap-2"><h4 className="text-sm font-semibold leading-5 text-slate-900">{task.title}</h4><span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${task.priority === "URGENT" ? "bg-red-50 text-red-700" : task.priority === "HIGH" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-500"}`}>{task.priority === "NORMAL" ? "Normal" : task.priority}</span></div>{task.description && <p className="mt-1 line-clamp-3 text-xs leading-4 text-slate-500">{task.description}</p>}<div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5"><span className="flex min-w-0 items-center gap-1 text-[10px] text-slate-500"><CalendarDays size={12} /><span className="truncate">{dateLabel(task.dueDate)}</span></span><span className="max-w-[100px] truncate text-[10px] font-medium text-slate-500" title={task.assignees.map((assignee) => assignee.user.displayName).join(", ")}>{task.assignees.length ? task.assignees.map((assignee) => assignee.user.displayName.split(" ")[0]).join(", ") : "Unassigned"}</span></div><TaskStatusSelect task={task} working={workingTaskId === task.id} onChange={onStatusChange} compact /></li>)}</ul>
+    </section>;
+  })}</div></div>;
+}
+
+function ProjectTaskCalendar({ tasks, workingTaskId, onStatusChange }: { tasks: ProjectTask[]; workingTaskId: string; onStatusChange: (task: ProjectTask, status: ProjectTask["status"]) => void }) {
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const mondayOffset = (first.getDay() + 6) % 7;
+  const gridStart = new Date(first.getFullYear(), first.getMonth(), 1 - mondayOffset);
+  const days = Array.from({ length: 42 }, (_, index) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index));
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const taskDays = new Map<string, ProjectTask[]>();
+  for (const task of tasks) {
+    if (!task.dueDate) continue;
+    const key = task.dueDate.slice(0, 10);
+    taskDays.set(key, [...(taskDays.get(key) ?? []), task]);
+  }
+  const noDateCount = tasks.filter((task) => !task.dueDate).length;
+  const monthTitle = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+  return <div className="p-4">
+    <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-semibold">{monthTitle}</h3><p className="mt-0.5 text-xs text-slate-500">Tasks appear on their due date.</p></div><div className="flex gap-1"><button aria-label="Previous month" className="grid size-9 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button><button aria-label="Next month" className="grid size-9 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button></div></div>
+    <div className="overflow-x-auto"><div className="grid min-w-[700px] grid-cols-7 border-l border-t border-slate-200">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <div key={day} className="border-b border-r border-slate-200 bg-[#f8f7f5] px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">{day}</div>)}{days.map((day) => {
+      const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+      const dayTasks = taskDays.get(key) ?? [];
+      const currentMonth = day.getMonth() === month.getMonth();
+      const today = key === todayKey;
+      return <div key={key} className={`min-h-28 border-b border-r border-slate-200 p-1.5 ${currentMonth ? "bg-white" : "bg-slate-50/70"}`}><span className={`grid size-6 place-items-center rounded-full text-[11px] ${today ? "bg-[#6722a2] font-bold text-white" : currentMonth ? "text-slate-700" : "text-slate-300"}`}>{day.getDate()}</span><ul className="mt-1 space-y-1">{dayTasks.slice(0, 3).map((task) => <li key={task.id} className="rounded-md border border-violet-100 bg-violet-50 px-1.5 py-1"><p className="truncate text-[10px] font-semibold text-violet-900" title={task.title}>{task.title}</p><TaskStatusSelect task={task} working={workingTaskId === task.id} onChange={onStatusChange} compact /></li>)}{dayTasks.length > 3 && <li className="px-1 text-[9px] font-medium text-slate-500">+{dayTasks.length - 3} more</li>}</ul></div>;
+    })}</div></div>
+    {noDateCount > 0 && <p className="mt-3 text-xs text-slate-500">{noDateCount} {noDateCount === 1 ? "task has" : "tasks have"} no due date and {noDateCount === 1 ? "is" : "are"} not shown on the calendar.</p>}
+  </div>;
+}
+
+function TaskSummary({ task }: { task: ProjectTask }) {
+  return <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{task.title}</h3><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{task.priority.toLowerCase()}</span></div>{task.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{task.description}</p>}<p className="mt-1 text-xs text-slate-400">Assigned to {task.assignees.length ? task.assignees.map((assignee) => assignee.user.displayName).join(", ") : "no one yet"}</p></div>;
+}
+
+function TaskStatusSelect({ task, working, onChange, compact = false }: { task: ProjectTask; working: boolean; onChange: (task: ProjectTask, status: ProjectTask["status"]) => void; compact?: boolean }) {
+  return <label className={compact ? "mt-2 block" : "block"}><span className="sr-only">Status for {task.title}</span><select aria-label={`Status for ${task.title}`} disabled={working} className={`${compact ? "w-full border-0 bg-transparent px-0 py-0.5 text-[10px]" : "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"} font-semibold text-slate-600 disabled:opacity-50`} value={task.status} onChange={(event) => onChange(task, event.target.value as ProjectTask["status"])}><option value="TODO">To do</option><option value="IN_PROGRESS">In progress</option><option value="REVIEW">Review</option><option value="BLOCKED">Blocked</option><option value="DONE">Done</option></select></label>;
 }
 
 function ProjectMetric({ label, value, icon, detail }: { label: string; value: string; icon: ReactNode; detail?: string }) {

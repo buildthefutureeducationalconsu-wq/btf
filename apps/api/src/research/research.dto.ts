@@ -1,0 +1,63 @@
+import { Transform } from "class-transformer";
+import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, MinLength } from "class-validator";
+import { CrmServiceType, ResearchStatus } from "../generated/prisma/client.js";
+
+export class CreateResearchEntryDto {
+  @IsEnum(CrmServiceType)
+  serviceType!: CrmServiceType;
+
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString() @MinLength(2) @MaxLength(240)
+  title!: string;
+
+  @IsOptional() @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString() @MaxLength(200)
+  institutionName?: string;
+
+  @IsOptional() @IsString() @Length(2, 2)
+  countryCode?: string;
+
+  @IsOptional() @IsString() @MaxLength(160)
+  subjectArea?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  degreeLevel?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  intake?: string;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
+  tuitionAmount?: number | null;
+
+  @IsOptional() @IsString() @Length(3, 3)
+  tuitionCurrency?: string;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
+  applicationFeeAmount?: number | null;
+
+  @IsOptional() @IsString() @Length(3, 3)
+  applicationFeeCurrency?: string;
+
+  @IsOptional() @IsString() @MaxLength(8000)
+  admissionRequirements?: string;
+
+  @IsOptional() @IsString() @MaxLength(8000)
+  fundingNotes?: string;
+
+  @IsOptional() @IsString() @MaxLength(8000)
+  notes?: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  sourceUrl?: string;
+
+  @IsOptional() @IsEnum(ResearchStatus)
+  status?: ResearchStatus;
+
+  @IsOptional() @IsDateString()
+  verifiedAt?: string | null;
+
+  @IsOptional() @IsUUID("4")
+  ownerId?: string | null;
+}
+
+export class UpdateResearchEntryDto extends CreateResearchEntryDto {}

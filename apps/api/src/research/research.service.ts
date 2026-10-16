@@ -1,0 +1,101 @@
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { CrmServiceType, OrganizationType, ResearchStatus } from "../generated/prisma/client.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import type { AdminIdentity } from "../auth/auth.types.js";
+import type { CreateResearchEntryDto, UpdateResearchEntryDto } from "./research.dto.js";
+
+const include = {
+  organization: { select: { id: true, name: true, countryCode: true, website: true } },
+  owner: { select: { id: true, displayName: true, email: true } },
+  createdBy: { select: { id: true, displayName: true } },
+} as const;
+
+@Injectable()
+export class ResearchService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  list(filters: { query?: string; service?: string; country?: string; status?: string }) {
+    const service = Object.values(CrmServiceType).includes(filters.service as CrmServiceType) ? filters.service as CrmServiceType : undefined;
+    const status = Object.values(ResearchStatus).includes(filters.status as ResearchStatus) ? filters.status as ResearchStatus : undefined;
+    const country = filters.country?.trim().toUpperCase();
+    const q = filters.query?.trim();
+    return this.prisma.researchEntry.findMany({
+      where: {
+        ...(service ? { serviceType: service } : {}),
+        ...(status ? { status } : {}),
+        ...(country ? { countryCode: country } : {}),
+        ...(q ? { OR: [
+          { title: { contains: q, mode: "insensitive" } },
+          { institutionName: { contains: q, mode: "insensitive" } },
+          { subjectArea: { contains: q, mode: "insensitive" } },
+          { organization: { name: { contains: q, mode: "insensitive" } } },
+        ] } : {}),
+      },
+      orderBy: [{ updatedAt: "desc" }],
+      include,
+    });
+  }
+
+  async options() {
+    const members = await this.prisma.userProfile.findMany({ where: { isActive: true }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } });
+    const countries = await this.prisma.researchEntry.findMany({ where: { countryCode: { not: null } }, distinct: ["countryCode"], select: { countryCode: true }, orderBy: { countryCode: "asc" } });
+    return { members, countries: countries.map((item) => item.countryCode).filter((code): code is string => Boolean(code)) };
+  }
+
+  async create(identity: AdminIdentity, dto: CreateResearchEntryDto) {
+    const ownerId = dto.ownerId || identity.id;
+    await this.ensureActiveMember(ownerId);
+    const organizationId = await this.resolveInstitution(dto.institutionName, dto.countryCode, dto.sourceUrl, dto.serviceType);
+    const countryCode = (dto.countryCode || "").toUpperCase() || null;
+    const verifiedAt = dto.verifiedAt ? new Date(dto.verifiedAt) : (dto.status === ResearchStatus.VERIFIED ? new Date() : null);
+    return this.prisma.researchEntry.create({
+      data: {
+        serviceType: dto.serviceType, title: dto.title, institutionName: dto.institutionName || null,
+        organizationId, countryCode, subjectArea: dto.subjectArea || null, degreeLevel: dto.degreeLevel || null,
+        intake: dto.intake || null, tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null,
+        applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null,
+        admissionRequirements: dto.admissionRequirements || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
+        sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY, verifiedAt,
+        ownerId, createdById: identity.id,
+      }, include,
+    });
+  }
+
+  async update(id: string, dto: UpdateResearchEntryDto) {
+    const current = await this.prisma.researchEntry.findUnique({ where: { id }, select: { id: true, verifiedAt: true, organizationId: true } });
+    if (!current) throw new NotFoundException("Research record not found.");
+    if (dto.ownerId) await this.ensureActiveMember(dto.ownerId);
+    const organizationId = dto.institutionName !== undefined || dto.countryCode !== undefined || dto.sourceUrl !== undefined
+      ? await this.resolveInstitution(dto.institutionName, dto.countryCode, dto.sourceUrl, dto.serviceType)
+      : current.organizationId;
+    return this.prisma.researchEntry.update({
+      where: { id },
+      data: {
+        serviceType: dto.serviceType, title: dto.title, institutionName: dto.institutionName || null, organizationId,
+        countryCode: dto.countryCode?.toUpperCase() || null, subjectArea: dto.subjectArea || null, degreeLevel: dto.degreeLevel || null,
+        intake: dto.intake || null, tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null,
+        applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null,
+        admissionRequirements: dto.admissionRequirements || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
+        sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY,
+        verifiedAt: dto.verifiedAt ? new Date(dto.verifiedAt) : dto.status === ResearchStatus.VERIFIED ? (current.verifiedAt ?? new Date()) : null,
+        ownerId: dto.ownerId || null,
+      }, include,
+    });
+  }
+
+  private async ensureActiveMember(id: string) {
+    const member = await this.prisma.userProfile.findFirst({ where: { id, isActive: true }, select: { id: true } });
+    if (!member) throw new BadRequestException("Research owner must be an active team member.");
+  }
+
+  private async resolveInstitution(name: string | undefined, country: string | undefined, website: string | undefined, serviceType: CrmServiceType) {
+    const institution = name?.trim();
+    if (!institution) return null;
+    const existing = await this.prisma.organization.findFirst({ where: { name: { equals: institution, mode: "insensitive" } }, select: { id: true } });
+    if (existing) return existing.id;
+    return (await this.prisma.organization.create({ data: {
+      name: institution, type: serviceType === CrmServiceType.STUDY_ABROAD ? OrganizationType.UNIVERSITY : OrganizationType.EDUCATION_PROVIDER,
+      countryCode: (country || "GH").toUpperCase(), website: website || null,
+    }, select: { id: true } })).id;
+  }
+}

@@ -6,8 +6,9 @@ import { ConnectModule } from "./connect/connect.module.js";
 import { MailModule } from "./mail/mail.module.js";
 import { TasksModule } from "./tasks/tasks.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
+import { ResearchModule } from "./research/research.module.js";
 
 @Module({
-  imports: [PrismaModule, HealthModule, AuthModule, ConnectModule, MailModule, TasksModule, ProjectsModule],
+  imports: [PrismaModule, HealthModule, AuthModule, ConnectModule, MailModule, TasksModule, ProjectsModule, ResearchModule],
 })
 export class AppModule {}
