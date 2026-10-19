@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, BookOpenCheck, ExternalLink, GraduationCap, Plus, Search, UserRound, Users, X } from "lucide-react";
+import { ArrowLeft, BookOpenCheck, CalendarDays, Check, ExternalLink, GraduationCap, ListTodo, Plus, Search, UserRound, Users, X } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
 
 type ServiceType = "EDUCATIONAL_CONSULTANCY" | "EDTECH" | "TEACHER_TRAINING" | "CURRICULUM_SUPPORT" | "STUDENT_SUPPORT" | "STUDY_ABROAD" | "OTHER";
 type CaseStage = "ENQUIRY" | "ASSESSMENT" | "RESEARCH" | "APPLICATION" | "OFFER" | "VISA" | "ENROLLED" | "CLOSED";
 type ProgramStatus = "SHORTLISTED" | "PREPARING" | "SUBMITTED" | "WAITING" | "OFFER_RECEIVED" | "DECLINED" | "WITHDRAWN" | "ENROLLED";
+type CaseTaskStatus = "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE" | "BLOCKED";
 type Member = { id: string; displayName: string; email?: string };
+type CaseTask = { id: string; title: string; description: string | null; status: CaseTaskStatus; priority: "LOW" | "NORMAL" | "HIGH" | "URGENT"; dueDate: string | null; createdBy: Member; project: { id: string; name: string }; assignees: Array<{ user: Member }> };
 type Funding = { id: string; name: string; type: string; amount: number | string | null; currency: string | null; eligibility: string | null; deadline: string | null; sourceUrl: string | null };
 type ResearchOption = { id: string; serviceType: ServiceType; title: string; institutionName: string | null; countryCode: string | null; subjectArea: string | null; degreeLevel: string | null; intake: string | null; tuitionAmount: number | string | null; tuitionCurrency: string | null; applicationFeeAmount: number | string | null; applicationFeeCurrency: string | null; sourceUrl: string | null; fundingOptions: Funding[] };
 type CaseProgram = { id: string; status: ProgramStatus; applicationDeadline: string | null; submittedAt: string | null; notes: string | null; researchEntry: ResearchOption };
-type StudentCase = { id: string; fullName: string; email: string | null; phone: string | null; serviceType: ServiceType; stage: CaseStage; destinationCountry: string | null; subjectArea: string | null; studyLevel: string | null; targetIntake: string | null; budgetAmount: number | string | null; budgetCurrency: string | null; notes: string | null; owner: Member | null; createdBy: Member; programs: CaseProgram[]; _count: { programs: number }; createdAt: string; updatedAt: string };
+type StudentCase = { id: string; fullName: string; email: string | null; phone: string | null; serviceType: ServiceType; stage: CaseStage; destinationCountry: string | null; subjectArea: string | null; studyLevel: string | null; targetIntake: string | null; budgetAmount: number | string | null; budgetCurrency: string | null; notes: string | null; owner: Member | null; createdBy: Member; programs: CaseProgram[]; tasks: CaseTask[]; _count: { programs: number; tasks: number }; createdAt: string; updatedAt: string };
 type CaseOptions = { members: Member[]; research: ResearchOption[] };
 type CaseForm = { fullName: string; email: string; phone: string; serviceType: ServiceType; stage: CaseStage; destinationCountry: string; subjectArea: string; studyLevel: string; targetIntake: string; budgetAmount: string; budgetCurrency: string; notes: string; ownerId: string };
 
@@ -73,6 +75,7 @@ export function StudentCasesPage() {
 }
 
 export function StudentCaseDetailPage() {
+  const { user } = useAdminSession();
   const { caseId = "" } = useParams();
   const [studentCase, setStudentCase] = useState<StudentCase | null>(null);
   const [options, setOptions] = useState<CaseOptions>({ members: [], research: [] });
@@ -80,6 +83,7 @@ export function StudentCaseDetailPage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [addingProgram, setAddingProgram] = useState(false);
+  const [addingTask, setAddingTask] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
 
@@ -112,6 +116,11 @@ export function StudentCaseDetailPage() {
     } catch (reason) { setActionError(reason instanceof Error ? reason.message : "Could not save case details."); }
     finally { setSaving(false); }
   }
+  async function updateTaskStatus(taskId: string, status: CaseTaskStatus) {
+    setActionError("");
+    try { await requestApi(`/tasks/${taskId}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); await load(); }
+    catch (reason) { setActionError(reason instanceof Error ? reason.message : "Could not update this task."); }
+  }
 
   if (loading) return <section className="py-8 text-sm text-slate-500">Loading case…</section>;
   if (error || !studentCase) return <section className="py-8"><Link to="/admin/cases" className="inline-flex items-center gap-2 text-sm font-semibold text-[#6722a2]"><ArrowLeft size={16} /> Cases</Link><p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error || "Case not found."}</p></section>;
@@ -131,9 +140,25 @@ export function StudentCaseDetailPage() {
       </section>
       <aside className="space-y-5"><section className="rounded-2xl border border-[#efebe7] bg-white p-5"><h2 className="font-bold">Case owner</h2><p className="mt-2 text-sm text-slate-700">{studentCase.owner?.displayName ?? "Unassigned"}</p><p className="mt-1 text-xs text-slate-500">Created by {studentCase.createdBy.displayName}</p><div className="my-4 border-t border-slate-100" /><h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Budget guide</h3><p className="mt-2 text-lg font-bold">{money(studentCase.budgetAmount, studentCase.budgetCurrency)}</p><p className="mt-1 text-xs text-slate-400">Planning figure shared by the client.</p></section><section className="rounded-2xl border border-[#efebe7] bg-white p-5"><h2 className="font-bold">Case notes</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{studentCase.notes || "No notes yet."}</p><button onClick={() => setEditing(true)} className="mt-3 text-xs font-semibold text-[#6722a2] hover:underline">Update notes</button></section></aside>
     </div>
+    <section className="mt-5 overflow-hidden rounded-2xl border border-[#efebe7] bg-white"><header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#f2e8fb] text-[#6722a2]"><ListTodo size={17} /></span><div><h2 className="font-bold">Follow-up tasks <span className="ml-1 text-sm font-medium text-slate-400">{studentCase.tasks.length}</span></h2><p className="mt-0.5 text-xs text-slate-500">Tasks linked to this case also appear in the team Tasks list.</p></div></div>{(user?.role === "ADMIN" || studentCase.owner?.id === user?.id) && <button onClick={() => setAddingTask(true)} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#6722a2] px-3 text-xs font-bold text-white"><Plus size={14} /> Add follow-up</button>}</header>
+      {studentCase.tasks.length ? <ul className="divide-y divide-slate-100">{studentCase.tasks.map((task) => <li key={task.id} className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_150px_180px_150px] sm:items-center"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-semibold text-slate-900">{task.title}</h3><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">{task.priority}</span></div>{task.description && <p className="mt-1 line-clamp-1 text-xs text-slate-500">{task.description}</p>}<p className="mt-1 text-[11px] text-slate-400">Assigned to {task.assignees.length ? task.assignees.map((assignment) => assignment.user.displayName).join(", ") : "nobody"}</p></div><p className="flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays size={14} />{dateLabel(task.dueDate)}</p><p className="truncate text-xs text-slate-500">Created by {task.createdBy.displayName}</p><label className="sr-only" htmlFor={`case-task-${task.id}`}>Status for {task.title}</label><select id={`case-task-${task.id}`} value={task.status} onChange={(event) => void updateTaskStatus(task.id, event.target.value as CaseTaskStatus)} className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700">{["TODO", "IN_PROGRESS", "REVIEW", "DONE", "BLOCKED"].map((status) => <option key={status} value={status}>{status.replace("_", " ")}</option>)}</select></li>)}</ul> : <div className="grid min-h-36 place-items-center px-5 py-7 text-center"><div><Check className="mx-auto text-[#6722a2]" size={24} /><h3 className="mt-2 text-sm font-semibold">No follow-ups yet</h3><p className="mt-1 text-xs text-slate-500">Add a call, document request, or application check-in.</p></div></div>}
+    </section>
     {editing && <CaseDialog record={studentCase} members={options.members} onClose={() => setEditing(false)} onSubmit={(form) => void saveCase(form)} saving={saving} />}
     {addingProgram && <AddProgramDialog research={availableResearch} onClose={() => setAddingProgram(false)} onAdded={async (researchEntryId, applicationDeadline) => { setSaving(true); setActionError(""); try { await requestApi(`/cases/${caseId}/programs`, { method: "POST", body: JSON.stringify({ researchEntryId, applicationDeadline: applicationDeadline || null }) }); setAddingProgram(false); await load(); } catch (reason) { setActionError(reason instanceof Error ? reason.message : "Could not add this program."); } finally { setSaving(false); } }} saving={saving} />}
+    {addingTask && <CaseTaskDialog members={options.members} canAssign={user?.role === "ADMIN"} defaultAssigneeId={studentCase.owner?.id ?? user?.id} onClose={() => setAddingTask(false)} onCreated={async (payload) => { setSaving(true); setActionError(""); try { await requestApi(`/cases/${caseId}/tasks`, { method: "POST", body: JSON.stringify(payload) }); setAddingTask(false); await load(); } finally { setSaving(false); } }} saving={saving} />}
   </section>;
+}
+
+function CaseTaskDialog({ members, canAssign, defaultAssigneeId, onClose, onCreated, saving }: { members: Member[]; canAssign: boolean; defaultAssigneeId?: string; onClose: () => void; onCreated: (payload: Record<string, unknown>) => Promise<void>; saving: boolean }) {
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError("");
+    const values = new FormData(event.currentTarget);
+    const assigneeId = String(values.get("assigneeId") || "");
+    try { await onCreated({ title: values.get("title"), description: values.get("description"), priority: values.get("priority"), dueDate: values.get("dueDate") || undefined, ...(canAssign && assigneeId ? { assigneeIds: [assigneeId] } : {}) }); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create the task."); }
+  }
+  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section role="dialog" aria-modal="true" aria-labelledby="case-task-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl sm:p-7"><header className="flex items-start justify-between gap-4"><div><h2 id="case-task-title" className="text-xl font-bold">Add a follow-up</h2><p className="mt-1 text-sm text-slate-500">This task will also appear in the shared Tasks list.</p></div><button aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100" onClick={onClose}><X size={18} /></button></header><form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submit(event)}><label className="block text-sm font-medium sm:col-span-2">Task title<input autoFocus required minLength={2} maxLength={240} name="title" className="form-input" placeholder="e.g. Request academic transcripts" /></label><label className="block text-sm font-medium sm:col-span-2">Details <span className="font-normal text-slate-400">(optional)</span><textarea name="description" maxLength={3000} className="form-input min-h-20 resize-y" /></label><label className="block text-sm font-medium">Priority<select name="priority" defaultValue="NORMAL" className="form-input"><option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></label><label className="block text-sm font-medium">Due date<input type="date" name="dueDate" className="form-input" /></label>{canAssign && <label className="block text-sm font-medium sm:col-span-2">Assign to<select name="assigneeId" defaultValue={defaultAssigneeId ?? ""} className="form-input"><option value="">Unassigned</option>{members.map((member) => <option key={member.id} value={member.id}>{member.displayName}</option>)}</select></label>}{error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}<div className="mt-2 flex justify-end gap-2 sm:col-span-2"><button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold">Cancel</button><button disabled={saving} className="rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{saving ? "Creating…" : "Create follow-up"}</button></div></form></section></div>;
 }
 
 function CaseProgramCard({ program, onStatus, onDeadline, onRemove }: { program: CaseProgram; onStatus: (value: ProgramStatus) => void; onDeadline: (value: string) => void; onRemove: () => void }) {

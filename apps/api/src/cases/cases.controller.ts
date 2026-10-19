@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
 import type { AdminRequest } from "../auth/auth.types.js";
 import { AddCaseProgramDto, CreateStudentCaseDto, UpdateCaseProgramDto, UpdateStudentCaseDto } from "./cases.dto.js";
+import { CreateTaskDto } from "../tasks/tasks.dto.js";
 import { CasesService } from "./cases.service.js";
 
 @Controller("cases")
@@ -19,6 +20,11 @@ export class CasesController {
 
   @Get(":id")
   get(@Param("id", new ParseUUIDPipe()) id: string) { return this.casesService.get(id); }
+
+  @Post(":id/tasks")
+  createTask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CreateTaskDto) {
+    return this.casesService.createTask(request.adminIdentity!, id, dto);
+  }
 
   @Post()
   create(@Req() request: AdminRequest, @Body() dto: CreateStudentCaseDto) {

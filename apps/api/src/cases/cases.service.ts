@@ -4,6 +4,8 @@ import type { Prisma } from "../generated/prisma/client.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AddCaseProgramDto, CreateStudentCaseDto, UpdateCaseProgramDto, UpdateStudentCaseDto } from "./cases.dto.js";
+import { TasksService } from "../tasks/tasks.service.js";
+import type { CreateTaskDto } from "../tasks/tasks.dto.js";
 
 const programInclude = {
   researchEntry: { include: { fundingOptions: { orderBy: { type: "asc" } } } },
@@ -12,12 +14,12 @@ const caseInclude = {
   owner: { select: { id: true, displayName: true, email: true } },
   createdBy: { select: { id: true, displayName: true } },
   programs: { orderBy: [{ applicationDeadline: "asc" }, { createdAt: "asc" }], include: programInclude },
-  _count: { select: { programs: true } },
+  _count: { select: { programs: true, tasks: true } },
 } satisfies Prisma.StudentCaseInclude;
 
 @Injectable()
 export class CasesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly tasksService: TasksService) {}
 
   list(filters: { query?: string; service?: string; stage?: string }) {
     const service = Object.values(CrmServiceType).includes(filters.service as CrmServiceType) ? filters.service as CrmServiceType : undefined;
@@ -46,9 +48,20 @@ export class CasesService {
   }
 
   async get(id: string) {
-    const studentCase = await this.prisma.studentCase.findUnique({ where: { id }, include: caseInclude });
+    const studentCase = await this.prisma.studentCase.findUnique({ where: { id }, include: {
+      ...caseInclude,
+      tasks: { orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }], include: {
+        project: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, displayName: true } },
+        assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
+      } },
+    } });
     if (!studentCase) throw new NotFoundException("Student case not found.");
     return studentCase;
+  }
+
+  createTask(identity: AdminIdentity, caseId: string, dto: CreateTaskDto) {
+    return this.tasksService.createCaseTask(identity, caseId, dto);
   }
 
   async create(identity: AdminIdentity, dto: CreateStudentCaseDto) {

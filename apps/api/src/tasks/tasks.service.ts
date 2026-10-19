@@ -14,6 +14,7 @@ export class TasksService {
       orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
       include: {
         project: { select: { id: true, name: true } },
+        studentCase: { select: { id: true, fullName: true } },
         createdBy: { select: { id: true, displayName: true } },
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       },
@@ -51,6 +52,44 @@ export class TasksService {
       },
       include: {
         project: { select: { id: true, name: true } },
+        studentCase: { select: { id: true, fullName: true } },
+        createdBy: { select: { id: true, displayName: true } },
+        assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
+      },
+    });
+  }
+
+  async createCaseTask(identity: AdminIdentity, caseId: string, dto: CreateTaskDto) {
+    const studentCase = await this.prisma.studentCase.findUnique({ where: { id: caseId }, select: { id: true, fullName: true, ownerId: true } });
+    if (!studentCase) throw new NotFoundException("Student case not found.");
+    if (identity.role !== UserRole.ADMIN && studentCase.ownerId !== identity.id) {
+      throw new ForbiddenException("Only the case owner or a workspace admin can create follow-up tasks.");
+    }
+
+    const assigneeIds = identity.role === UserRole.ADMIN
+      ? [...new Set(dto.assigneeIds?.length ? dto.assigneeIds : [studentCase.ownerId ?? identity.id])]
+      : [identity.id];
+    const members = await this.prisma.userProfile.findMany({ where: { id: { in: assigneeIds }, isActive: true }, select: { id: true } });
+    if (members.length !== assigneeIds.length) throw new BadRequestException("One or more selected team members are unavailable.");
+
+    const projectId = dto.projectId ?? await this.getDefaultProjectId(identity.id);
+    const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
+    if (!project) throw new BadRequestException("Selected project was not found.");
+
+    return this.prisma.task.create({
+      data: {
+        projectId,
+        studentCaseId: studentCase.id,
+        createdById: identity.id,
+        title: dto.title,
+        description: dto.description || null,
+        priority: dto.priority ?? TaskPriority.NORMAL,
+        dueDate: dto.dueDate ? new Date(`${dto.dueDate.slice(0, 10)}T00:00:00.000Z`) : null,
+        assignees: { create: assigneeIds.map((userId) => ({ userId })) },
+      },
+      include: {
+        project: { select: { id: true, name: true } },
+        studentCase: { select: { id: true, fullName: true } },
         createdBy: { select: { id: true, displayName: true } },
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       },
@@ -69,6 +108,7 @@ export class TasksService {
       data: { status: dto.status },
       include: {
         project: { select: { id: true, name: true } },
+        studentCase: { select: { id: true, fullName: true } },
         createdBy: { select: { id: true, displayName: true } },
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       },
