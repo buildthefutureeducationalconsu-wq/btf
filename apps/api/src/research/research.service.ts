@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { CrmServiceType, OrganizationType, ResearchStatus } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
-import type { CreateResearchEntryDto, UpdateResearchEntryDto } from "./research.dto.js";
+import type { CreateResearchEntryDto, ResearchImportItemDto, UpdateResearchEntryDto } from "./research.dto.js";
 
 const include = {
   organization: { select: { id: true, name: true, countryCode: true, website: true } },
@@ -53,9 +53,11 @@ export class ResearchService {
       data: {
         serviceType: dto.serviceType, title: dto.title, institutionName: dto.institutionName || null,
         organizationId, countryCode, subjectArea: dto.subjectArea || null, degreeLevel: dto.degreeLevel || null,
-        intake: dto.intake || null, tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null,
+        intake: dto.intake || null, programDuration: dto.programDuration || null,
+        tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null, tuitionBasis: dto.tuitionBasis || null,
         applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null,
-        admissionRequirements: dto.admissionRequirements || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
+        applicationDeadlines: dto.applicationDeadlines || null, otherFees: dto.otherFees || null,
+        admissionRequirements: dto.admissionRequirements || null, scholarshipAvailable: dto.scholarshipAvailable || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
         sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY, verifiedAt,
         ownerId, createdById: identity.id,
         fundingOptions: dto.fundingOptions?.length ? { create: dto.fundingOptions.map((option) => ({
@@ -67,10 +69,10 @@ export class ResearchService {
     });
   }
 
-  async import(identity: AdminIdentity, entries: CreateResearchEntryDto[]) {
+  async import(identity: AdminIdentity, entries: ResearchImportItemDto[]) {
     const result: Array<{ row: number; status: "IMPORTED" | "SKIPPED" | "ERROR"; message?: string }> = [];
     for (let index = 0; index < entries.length; index += 1) {
-      const entry = entries[index];
+      const { entry, sourceRow } = entries[index];
       try {
         const existing = await this.prisma.researchEntry.findFirst({ where: {
           serviceType: entry.serviceType,
@@ -78,11 +80,11 @@ export class ResearchService {
           countryCode: entry.countryCode?.toUpperCase() || null,
           institutionName: entry.institutionName ? { equals: entry.institutionName, mode: "insensitive" } : null,
         }, select: { id: true } });
-        if (existing) { result.push({ row: index + 2, status: "SKIPPED", message: "Matching research already exists." }); continue; }
+        if (existing) { result.push({ row: sourceRow, status: "SKIPPED", message: "Matching research already exists." }); continue; }
         await this.create(identity, entry);
-        result.push({ row: index + 2, status: "IMPORTED" });
+        result.push({ row: sourceRow, status: "IMPORTED" });
       } catch (error) {
-        result.push({ row: index + 2, status: "ERROR", message: error instanceof Error ? error.message : "Could not import row." });
+        result.push({ row: sourceRow, status: "ERROR", message: error instanceof Error ? error.message : "Could not import row." });
       }
     }
     return {
@@ -106,9 +108,11 @@ export class ResearchService {
       data: {
         serviceType: dto.serviceType, title: dto.title, institutionName: dto.institutionName || null, organizationId,
         countryCode: dto.countryCode?.toUpperCase() || null, subjectArea: dto.subjectArea || null, degreeLevel: dto.degreeLevel || null,
-        intake: dto.intake || null, tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null,
+        intake: dto.intake || null, programDuration: dto.programDuration || null,
+        tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null, tuitionBasis: dto.tuitionBasis || null,
         applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null,
-        admissionRequirements: dto.admissionRequirements || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
+        applicationDeadlines: dto.applicationDeadlines || null, otherFees: dto.otherFees || null,
+        admissionRequirements: dto.admissionRequirements || null, scholarshipAvailable: dto.scholarshipAvailable || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
         sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY,
         verifiedAt: dto.verifiedAt ? new Date(dto.verifiedAt) : dto.status === ResearchStatus.VERIFIED ? (current.verifiedAt ?? new Date()) : null,
         ownerId: dto.ownerId || null,

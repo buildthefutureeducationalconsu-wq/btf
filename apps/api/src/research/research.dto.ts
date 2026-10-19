@@ -1,6 +1,6 @@
 import { Transform } from "class-transformer";
 import { Type } from "class-transformer";
-import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
+import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
 import { CrmServiceType, ResearchFundingType, ResearchStatus } from "../generated/prisma/client.js";
 
 export class ResearchFundingOptionDto {
@@ -51,11 +51,17 @@ export class CreateResearchEntryDto {
   @IsOptional() @IsString() @MaxLength(120)
   intake?: string;
 
+  @IsOptional() @IsString() @MaxLength(120)
+  programDuration?: string;
+
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
   tuitionAmount?: number | null;
 
   @IsOptional() @IsString() @Length(3, 3)
   tuitionCurrency?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  tuitionBasis?: string;
 
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
   applicationFeeAmount?: number | null;
@@ -63,8 +69,17 @@ export class CreateResearchEntryDto {
   @IsOptional() @IsString() @Length(3, 3)
   applicationFeeCurrency?: string;
 
+  @IsOptional() @IsString() @MaxLength(1000)
+  applicationDeadlines?: string;
+
+  @IsOptional() @IsString() @MaxLength(8000)
+  otherFees?: string;
+
   @IsOptional() @IsString() @MaxLength(8000)
   admissionRequirements?: string;
+
+  @IsOptional() @IsString() @MaxLength(8000)
+  scholarshipAvailable?: string;
 
   @IsOptional() @IsString() @MaxLength(8000)
   fundingNotes?: string;
@@ -90,7 +105,15 @@ export class CreateResearchEntryDto {
 
 export class UpdateResearchEntryDto extends CreateResearchEntryDto {}
 
+export class ResearchImportItemDto {
+  @IsInt() @Min(1)
+  sourceRow!: number;
+
+  @ValidateNested() @Type(() => CreateResearchEntryDto)
+  entry!: CreateResearchEntryDto;
+}
+
 export class ImportResearchDto {
-  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => CreateResearchEntryDto)
-  entries!: CreateResearchEntryDto[];
+  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ResearchImportItemDto)
+  entries!: ResearchImportItemDto[];
 }

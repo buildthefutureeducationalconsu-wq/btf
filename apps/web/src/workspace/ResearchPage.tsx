@@ -12,25 +12,29 @@ type FundingOption = { name: string; type: FundingType; amount: string | number 
 type FundingOptionForm = { name: string; type: FundingType; amount: string; currency: string; eligibility: string; deadline: string; sourceUrl: string };
 type ImportRow = {
   serviceType: ServiceType; title: string; institutionName?: string; countryCode?: string; subjectArea?: string; degreeLevel?: string; intake?: string;
-  tuitionAmount?: number | null; tuitionCurrency?: string; applicationFeeAmount?: number | null; applicationFeeCurrency?: string;
-  admissionRequirements?: string; fundingNotes?: string; notes?: string; sourceUrl?: string; status?: ResearchStatus; verifiedAt?: string | null;
+  programDuration?: string; tuitionAmount?: number | null; tuitionCurrency?: string; tuitionBasis?: string; applicationFeeAmount?: number | null; applicationFeeCurrency?: string;
+  applicationDeadlines?: string; otherFees?: string;
+  admissionRequirements?: string; scholarshipAvailable?: string; fundingNotes?: string; notes?: string; sourceUrl?: string; status?: ResearchStatus; verifiedAt?: string | null;
   fundingOptions?: Array<{ name: string; type: FundingType; amount?: number | null; currency?: string; eligibility?: string; deadline?: string | null; sourceUrl?: string }>;
 };
+type ImportPreviewRow = { sourceRow: number; entry: ImportRow; warnings: string[] };
+type ImportIssue = { sourceRow: number; message: string };
 type ImportSummary = { total: number; imported: number; skipped: number; failed: number; rows: Array<{ row: number; status: "IMPORTED" | "SKIPPED" | "ERROR"; message?: string }> };
 type ResearchEntry = {
   id: string; serviceType: ServiceType; title: string; institutionName: string | null; countryCode: string | null;
   organization: { id: string; name: string; countryCode: string; website: string | null } | null;
-  subjectArea: string | null; degreeLevel: string | null; intake: string | null; tuitionAmount: string | number | null;
-  tuitionCurrency: string | null; applicationFeeAmount: string | number | null; applicationFeeCurrency: string | null;
-  admissionRequirements: string | null; fundingNotes: string | null; notes: string | null; sourceUrl: string | null;
+  subjectArea: string | null; degreeLevel: string | null; intake: string | null; programDuration: string | null; tuitionAmount: string | number | null;
+  tuitionCurrency: string | null; tuitionBasis: string | null; applicationFeeAmount: string | number | null; applicationFeeCurrency: string | null;
+  applicationDeadlines: string | null; otherFees: string | null;
+  admissionRequirements: string | null; scholarshipAvailable: string | null; fundingNotes: string | null; notes: string | null; sourceUrl: string | null;
   status: ResearchStatus; verifiedAt: string | null; updatedAt: string; owner: Member | null; createdBy: Member;
   fundingOptions: FundingOption[];
 };
 type Options = { members: Member[]; countries: string[] };
 type FormState = {
   serviceType: ServiceType; title: string; institutionName: string; countryCode: string; subjectArea: string;
-  degreeLevel: string; intake: string; tuitionAmount: string; tuitionCurrency: string; applicationFeeAmount: string;
-  applicationFeeCurrency: string; admissionRequirements: string; fundingNotes: string; notes: string; sourceUrl: string;
+  degreeLevel: string; intake: string; programDuration: string; tuitionAmount: string; tuitionCurrency: string; tuitionBasis: string; applicationFeeAmount: string;
+  applicationFeeCurrency: string; applicationDeadlines: string; otherFees: string; admissionRequirements: string; scholarshipAvailable: string; fundingNotes: string; notes: string; sourceUrl: string;
   status: ResearchStatus; verifiedAt: string; ownerId: string; fundingOptions: FundingOptionForm[];
 };
 
@@ -43,21 +47,16 @@ const statusLabels: Record<ResearchStatus, string> = { TO_VERIFY: "To verify", V
 const fundingTypes: Array<{ value: FundingType; label: string }> = [{ value: "SCHOLARSHIP", label: "Scholarship" }, { value: "APPLICATION_FEE_WAIVER", label: "Application fee waiver" }, { value: "TUITION_WAIVER", label: "Tuition waiver" }, { value: "OTHER", label: "Other funding" }];
 const blankForm: FormState = {
   serviceType: "STUDY_ABROAD", title: "", institutionName: "", countryCode: "", subjectArea: "", degreeLevel: "", intake: "",
-  tuitionAmount: "", tuitionCurrency: "USD", applicationFeeAmount: "", applicationFeeCurrency: "USD", admissionRequirements: "",
-  fundingNotes: "", notes: "", sourceUrl: "", status: "TO_VERIFY", verifiedAt: "", ownerId: "", fundingOptions: [],
+  programDuration: "", tuitionAmount: "", tuitionCurrency: "USD", tuitionBasis: "", applicationFeeAmount: "", applicationFeeCurrency: "USD", applicationDeadlines: "", otherFees: "", admissionRequirements: "",
+  scholarshipAvailable: "", fundingNotes: "", notes: "", sourceUrl: "", status: "TO_VERIFY", verifiedAt: "", ownerId: "", fundingOptions: [],
 };
-const templateMainRow = {
-  "Service area": "Study abroad", "Program / research": "BSc Nursing", "School / provider": "Example University",
-  "Destination country": "CA", "Subject area": "Health sciences", "Degree / level": "Undergraduate", "Intake / period": "Fall 2027",
-  "Tuition amount": "", "Tuition currency": "CAD", "Application fee amount": "", "Application fee currency": "CAD",
-  "Admission requirements": "", "Other funding context": "", "Notes": "", "Official source URL": "https://example.edu/program",
-  "Verification status": "To verify", "Last verified": "",
-};
-const templateFundingRow = {
-  "Program / research": "BSc Nursing", "School / provider": "Example University", "Destination country": "CA",
-  "Opportunity name": "International Student Scholarship", "Type": "Scholarship", "Award amount": "", "Currency": "CAD",
-  "Eligibility": "", "Deadline": "", "Funding source URL": "https://example.edu/scholarships",
-};
+const templateMainHeaders = [
+  "Service area", "Program / research", "School / provider", "Destination country", "Subject area", "Degree / level", "Intake / period", "Program duration",
+  "Tuition amount", "Tuition currency", "Tuition basis", "Application fee amount", "Application fee currency", "Application deadline(s)",
+  "Admission requirements", "Other fees", "Scholarship available", "Other funding context", "Notes", "Official source URL", "Verification status", "Last verified",
+];
+const templateFundingHeaders = ["Program / research", "School / provider", "Destination country", "Opportunity name", "Type", "Award amount", "Currency", "Eligibility", "Deadline", "Funding source URL"];
+const exportMainHeaders = [...templateMainHeaders, "Research owner", "Record ID"];
 
 function normalizeHeader(value: string) { return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
 function cell(row: Record<string, unknown>, ...aliases: string[]) {
@@ -88,7 +87,7 @@ function countryValue(value: unknown): string | undefined {
   if (!mapped) throw new Error(`Country “${raw}” needs a 2-letter country code. Use codes like CA, GB, or US.`);
   return mapped;
 }
-function mapImportRow(row: Record<string, unknown>): ImportRow {
+function mapImportRow(row: Record<string, unknown>): { entry: ImportRow; warnings: string[] } {
   const title = String(cell(row, "program research", "program course", "program name", "course name", "research topic", "title", "course", "program")).trim();
   if (!title) throw new Error("A research row is missing its program, course, or research title.");
   const serviceText = normalizeHeader(String(cell(row, "service area", "service type", "service")));
@@ -99,31 +98,66 @@ function mapImportRow(row: Record<string, unknown>): ImportRow {
   const serviceType = serviceMap[serviceText] ?? (Object.keys(serviceLabels).includes(String(cell(row, "serviceType" )).toUpperCase()) ? String(cell(row, "serviceType")).toUpperCase() as ServiceType : "STUDY_ABROAD");
   const statusText = normalizeHeader(String(cell(row, "verification status", "status")));
   const statusMap: Record<string, ResearchStatus> = { verified: "VERIFIED", "needs update": "NEEDS_UPDATE", archived: "ARCHIVED", "to verify": "TO_VERIFY", "unverified": "TO_VERIFY" };
-  const currency = String(cell(row, "currency", "cost currency", "tuition currency") || "USD").trim().toUpperCase();
-  return {
+  const warnings: string[] = [];
+  const tuition = parseImportedMoney(cell(row, "tuition amount", "tuition fee", "annual tuition", "tuition"), cell(row, "tuition currency", "currency", "cost currency"), "Tuition", warnings);
+  const applicationFee = parseImportedMoney(cell(row, "application fee amount", "application fee", "application cost"), cell(row, "application fee currency", "currency"), "Application fee", warnings);
+  const statedTuitionBasis = String(cell(row, "tuition basis", "tuition period", "fee basis")).trim();
+  if (statedTuitionBasis && tuition.basis && normalizeHeader(statedTuitionBasis) !== normalizeHeader(tuition.basis)) warnings.push(`Tuition text says “${tuition.basis}” but the tuition basis column says “${statedTuitionBasis}”.`);
+  const scholarshipAvailable = String(cell(row, "scholarship available", "scholarships available")).trim();
+  const fundingNotes = String(cell(row, "other funding context", "scholarship waiver notes", "scholarships and waivers", "funding notes", "other funding", "funding")).trim();
+  return { warnings, entry: {
     serviceType, title,
     institutionName: String(cell(row, "school provider", "institution name", "school name", "university", "school", "provider")).trim() || undefined,
     countryCode: countryValue(cell(row, "destination country", "country code", "country", "destination")),
     subjectArea: String(cell(row, "subject area", "field of study", "health program", "subject", "discipline")).trim() || undefined,
     degreeLevel: String(cell(row, "degree level", "degree", "program level", "qualification", "level")).trim() || undefined,
     intake: String(cell(row, "intake period", "intake", "start date", "application term")).trim() || undefined,
-    tuitionAmount: parseAmount(cell(row, "tuition amount", "tuition fee", "annual tuition", "tuition")), tuitionCurrency: currency,
-    applicationFeeAmount: parseAmount(cell(row, "application fee amount", "application fee", "application cost")), applicationFeeCurrency: String(cell(row, "application fee currency") || currency).trim().toUpperCase(),
+    programDuration: String(cell(row, "program duration", "duration", "course duration", "length of program")).trim() || undefined,
+    tuitionAmount: tuition.amount, tuitionCurrency: tuition.currency, tuitionBasis: statedTuitionBasis || tuition.basis,
+    applicationFeeAmount: applicationFee.amount, applicationFeeCurrency: applicationFee.currency,
+    applicationDeadlines: String(cell(row, "application deadline", "application deadlines", "deadline", "application closing date", "priority deadline", "final deadline")).trim() || undefined,
+    otherFees: String(cell(row, "other fees", "additional fees", "miscellaneous fees")).trim() || undefined,
     admissionRequirements: String(cell(row, "admission requirements", "entry requirements", "requirements", "admission criteria")).trim() || undefined,
-    fundingNotes: String(cell(row, "other funding context", "scholarship waiver notes", "scholarships and waivers", "funding notes", "scholarship", "waiver", "funding")).trim() || undefined,
+    scholarshipAvailable: scholarshipAvailable || undefined, fundingNotes: fundingNotes || undefined,
     notes: String(cell(row, "notes", "comments", "additional notes")).trim() || undefined,
     sourceUrl: String(cell(row, "official source url", "source url", "source link", "url", "website")).trim() || undefined,
     status: statusMap[statusText] ?? "TO_VERIFY", verifiedAt: normalizeDate(cell(row, "last verified", "verified at", "verified date")),
+  } };
+}
+
+function parseImportedMoney(raw: unknown, currencyCell: unknown, label: string, warnings: string[]) {
+  const text = String(raw ?? "").trim();
+  const explicitCurrency = text.match(/\b([A-Z]{3})(?=\s*\d)/i)?.[1]?.toUpperCase();
+  const declaredCurrency = String(currencyCell ?? "").trim().toUpperCase();
+  if (explicitCurrency && declaredCurrency && explicitCurrency !== declaredCurrency) {
+    warnings.push(`${label} currency says ${explicitCurrency} in the amount but ${declaredCurrency} in its currency column; using ${explicitCurrency}.`);
+  }
+  const basisMatch = label === "Tuition" ? text.match(/\bper\s+(sem(?:ester)?|term|year|annum|month|course|credit)\b/i) : null;
+  const basis = basisMatch ? `per ${basisMatch[1].toLowerCase().startsWith("sem") ? "semester" : basisMatch[1].toLowerCase()}` : undefined;
+  return {
+    amount: parseAmount(raw),
+    currency: explicitCurrency || declaredCurrency || undefined,
+    basis,
   };
+}
+
+function isExampleRecord(row: Record<string, unknown>): boolean {
+  const school = normalizeHeader(String(cell(row, "school provider", "institution name", "school name", "university", "school", "provider")));
+  const source = String(cell(row, "official source url", "source url", "source link", "url", "website", "funding source url")).trim();
+  let exampleDomain = false;
+  try { const hostname = new URL(source).hostname.toLowerCase(); exampleDomain = hostname === "example.edu" || hostname.endsWith(".example.edu"); } catch { /* Empty or non-URL cells are not sample evidence. */ }
+  const exampleInstitutionAndCourse = school === "example university" && normalizeHeader(String(cell(row, "program research", "program course", "program name", "course name", "research topic", "title", "course", "program"))) === "bsc nursing";
+  return exampleDomain || exampleInstitutionAndCourse;
 }
 
 function recordToForm(entry: ResearchEntry): FormState {
   return {
     serviceType: entry.serviceType, title: entry.title, institutionName: entry.institutionName ?? "", countryCode: entry.countryCode ?? "",
-    subjectArea: entry.subjectArea ?? "", degreeLevel: entry.degreeLevel ?? "", intake: entry.intake ?? "",
-    tuitionAmount: entry.tuitionAmount == null ? "" : String(entry.tuitionAmount), tuitionCurrency: entry.tuitionCurrency ?? "USD",
+    subjectArea: entry.subjectArea ?? "", degreeLevel: entry.degreeLevel ?? "", intake: entry.intake ?? "", programDuration: entry.programDuration ?? "",
+    tuitionAmount: entry.tuitionAmount == null ? "" : String(entry.tuitionAmount), tuitionCurrency: entry.tuitionCurrency ?? "USD", tuitionBasis: entry.tuitionBasis ?? "",
     applicationFeeAmount: entry.applicationFeeAmount == null ? "" : String(entry.applicationFeeAmount), applicationFeeCurrency: entry.applicationFeeCurrency ?? "USD",
-    admissionRequirements: entry.admissionRequirements ?? "", fundingNotes: entry.fundingNotes ?? "", notes: entry.notes ?? "", sourceUrl: entry.sourceUrl ?? "",
+    applicationDeadlines: entry.applicationDeadlines ?? "", otherFees: entry.otherFees ?? "",
+    admissionRequirements: entry.admissionRequirements ?? "", scholarshipAvailable: entry.scholarshipAvailable ?? "", fundingNotes: entry.fundingNotes ?? "", notes: entry.notes ?? "", sourceUrl: entry.sourceUrl ?? "",
     status: entry.status, verifiedAt: entry.verifiedAt?.slice(0, 10) ?? "", ownerId: entry.owner?.id ?? "",
     fundingOptions: (entry.fundingOptions ?? []).map((option) => ({ name: option.name, type: option.type, amount: option.amount == null ? "" : String(option.amount), currency: option.currency ?? "USD", eligibility: option.eligibility ?? "", deadline: option.deadline?.slice(0, 10) ?? "", sourceUrl: option.sourceUrl ?? "" })),
   };
@@ -147,7 +181,10 @@ export function ResearchPage() {
   const [countryFilter, setCountryFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editing, setEditing] = useState<ResearchEntry | null | "new">(null);
-  const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
+  const [importRows, setImportRows] = useState<ImportPreviewRow[] | null>(null);
+  const [importIssues, setImportIssues] = useState<ImportIssue[]>([]);
+  const [excludedExamples, setExcludedExamples] = useState<number[]>([]);
+  const [currencyWarningsConfirmed, setCurrencyWarningsConfirmed] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importName, setImportName] = useState("");
   const [importing, setImporting] = useState(false);
@@ -175,6 +212,7 @@ export function ResearchPage() {
 
   const verifiedCount = useMemo(() => entries.filter((entry) => entry.status === "VERIFIED").length, [entries]);
   const needsReviewCount = useMemo(() => entries.filter((entry) => entry.status === "NEEDS_UPDATE" || entry.status === "TO_VERIFY").length, [entries]);
+  const hasImportWarnings = Boolean(importRows?.some((row) => row.warnings.length > 0));
 
   async function exportWorkbook() {
     const XLSX = await import("xlsx");
@@ -182,8 +220,10 @@ export function ResearchPage() {
     const mainRows = entries.map((entry) => ({
       "Service area": serviceLabels[entry.serviceType], "Program / research": entry.title, "School / provider": entry.institutionName ?? "",
       "Destination country": entry.countryCode ?? "", "Subject area": entry.subjectArea ?? "", "Degree / level": entry.degreeLevel ?? "",
-      "Intake / period": entry.intake ?? "", "Tuition amount": entry.tuitionAmount ?? "", "Tuition currency": entry.tuitionCurrency ?? "",
+      "Intake / period": entry.intake ?? "", "Program duration": entry.programDuration ?? "", "Tuition amount": entry.tuitionAmount ?? "", "Tuition currency": entry.tuitionCurrency ?? "", "Tuition basis": entry.tuitionBasis ?? "",
       "Application fee amount": entry.applicationFeeAmount ?? "", "Application fee currency": entry.applicationFeeCurrency ?? "",
+      "Application deadline(s)": entry.applicationDeadlines ?? "", "Other fees": entry.otherFees ?? "",
+      "Scholarship available": entry.scholarshipAvailable || entry.fundingOptions?.filter((option) => option.type === "SCHOLARSHIP").map((option) => option.name).join("; ") || "",
       "Admission requirements": entry.admissionRequirements ?? "", "Other funding context": entry.fundingNotes ?? "", "Notes": entry.notes ?? "",
       "Official source URL": entry.sourceUrl ?? "", "Verification status": statusLabels[entry.status], "Last verified": entry.verifiedAt?.slice(0, 10) ?? "",
       "Research owner": entry.owner?.displayName ?? "", "Record ID": entry.id,
@@ -194,38 +234,86 @@ export function ResearchPage() {
       "Award amount": option.amount ?? "", "Currency": option.currency ?? "", "Eligibility": option.eligibility ?? "",
       "Deadline": option.deadline?.slice(0, 10) ?? "", "Funding source URL": option.sourceUrl ?? "",
     })));
-    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(mainRows.length ? mainRows : [templateMainRow]), "Research");
-    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(fundingRows.length ? fundingRows : [templateFundingRow]), "Funding");
+    XLSX.utils.book_append_sheet(book, mainRows.length ? XLSX.utils.json_to_sheet(mainRows, { header: exportMainHeaders }) : XLSX.utils.aoa_to_sheet([exportMainHeaders]), "Research");
+    XLSX.utils.book_append_sheet(book, fundingRows.length ? XLSX.utils.json_to_sheet(fundingRows, { header: templateFundingHeaders }) : XLSX.utils.aoa_to_sheet([templateFundingHeaders]), "Funding");
     XLSX.writeFileXLSX(book, `btf-research-${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
   async function downloadTemplate() {
     const XLSX = await import("xlsx");
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet([templateMainRow]), "Research");
-    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet([templateFundingRow]), "Funding");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([templateMainHeaders]), "Research");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([templateFundingHeaders]), "Funding");
     XLSX.writeFileXLSX(book, "btf-research-import-template.xlsx");
   }
 
   async function chooseImport(file?: File) {
     if (!file) return;
-    setImportError(""); setImportSummary(null); setImportRows(null); setImportName(file.name);
+    setImportError(""); setImportSummary(null); setImportRows(null); setImportIssues([]); setExcludedExamples([]); setCurrencyWarningsConfirmed(false); setImportName(file.name);
     try {
       const XLSX = await import("xlsx");
       const workbook = XLSX.read(await file.arrayBuffer(), { cellDates: true });
       const researchSheet = workbook.Sheets.Research ?? workbook.Sheets[workbook.SheetNames[0]];
       if (!researchSheet) throw new Error("This workbook has no worksheet to import.");
-      const sourceRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(researchSheet, { defval: "", raw: false });
-      if (!sourceRows.length) throw new Error("The first sheet has no research rows.");
-      if (sourceRows.length > 500) throw new Error("Import up to 500 research rows at a time.");
+      const range = XLSX.utils.decode_range(researchSheet["!ref"] ?? "A1");
+      const grid = XLSX.utils.sheet_to_json<unknown[]>(researchSheet, { header: 1, defval: "", raw: false, blankrows: true });
+      if (grid.length < 2) throw new Error("The research sheet has headers but no research rows.");
+      const headers = grid[0].map((value) => String(value ?? "").trim());
+      if (!headers.some(Boolean)) throw new Error("The research sheet has no column headers.");
+      const groupedRows: Array<{ sourceRow: number; values: Record<string, unknown> }> = [];
+      const issues: ImportIssue[] = [];
+      let active: { sourceRow: number; values: Record<string, unknown> } | null = null;
+      const flush = () => { if (active) groupedRows.push(active); active = null; };
+      for (let index = 1; index < grid.length; index += 1) {
+        const values = Object.fromEntries(headers.filter(Boolean).map((header, column) => [header, grid[index][column] ?? ""]));
+        const nonEmpty = Object.values(values).some((value) => String(value ?? "").trim() !== "");
+        if (!nonEmpty) { flush(); continue; }
+        const sourceRow = range.s.r + index + 1;
+        const title = String(cell(values, "program research", "program course", "program name", "course name", "research topic", "title", "course", "program")).trim();
+        if (title) {
+          flush(); active = { sourceRow, values: { ...values } };
+        } else if (active) {
+          for (const [header, value] of Object.entries(values)) {
+            if (String(value ?? "").trim() === "") continue;
+            const existing = String(active.values[header] ?? "").trim();
+            if (!existing) active.values[header] = value;
+            else if (normalizeHeader(existing) !== normalizeHeader(String(value))) active.values[header] = `${existing}\n${String(value).trim()}`;
+          }
+        } else {
+          issues.push({ sourceRow, message: "This row has values but no program name above it to attach them to." });
+        }
+      }
+      flush();
+      if (groupedRows.length > 500) throw new Error("Import up to 500 research records at a time.");
       const fundingSheet = workbook.Sheets.Funding;
-      const sourceFunding = fundingSheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(fundingSheet, { defval: "", raw: false }) : [];
-      const mapped = sourceRows.map(mapImportRow);
+      const fundingRange = fundingSheet ? XLSX.utils.decode_range(fundingSheet["!ref"] ?? "A1") : { s: { r: 0 } };
+      const fundingGrid = fundingSheet ? XLSX.utils.sheet_to_json<unknown[]>(fundingSheet, { header: 1, defval: "", raw: false, blankrows: true }) : [];
+      const fundingHeaders = (fundingGrid[0] ?? []).map((value) => String(value ?? "").trim());
+      const sourceFunding = fundingGrid.slice(1).map((row) => Object.fromEntries(fundingHeaders.filter(Boolean).map((header, column) => [header, row[column] ?? ""])));
+      const mapped: ImportPreviewRow[] = [];
+      const examples: number[] = [];
+      for (const row of groupedRows) {
+        if (isExampleRecord(row.values)) { examples.push(row.sourceRow); continue; }
+        try {
+          const parsed = mapImportRow(row.values);
+          mapped.push({ sourceRow: row.sourceRow, entry: parsed.entry, warnings: parsed.warnings });
+        } catch (reason) {
+          issues.push({ sourceRow: row.sourceRow, message: reason instanceof Error ? reason.message : "Could not read this research record." });
+        }
+      }
       const fundingByKey = new Map<string, NonNullable<ImportRow["fundingOptions"]>>();
-      for (const row of sourceFunding) {
+      for (let index = 0; index < sourceFunding.length; index += 1) {
+        const row = sourceFunding[index];
+        const sourceRow = fundingRange.s.r + index + 2;
+        if (!Object.values(row).some((value) => String(value ?? "").trim())) continue;
+        if (isExampleRecord(row)) { examples.push(sourceRow); continue; }
         const key = `${normalizeHeader(String(cell(row, "program research", "title", "course", "program")))}|${normalizeHeader(String(cell(row, "school provider", "institution", "school")))}|${normalizeHeader(String(cell(row, "destination country", "country")))}`;
         const name = String(cell(row, "opportunity name", "scholarship name", "funding name")).trim();
-        if (!name) continue;
+        if (!name) { issues.push({ sourceRow, message: "This funding row has details but no opportunity name." }); continue; }
+        if (!mapped.some(({ entry }) => `${normalizeHeader(entry.title)}|${normalizeHeader(entry.institutionName ?? "")}|${normalizeHeader(entry.countryCode ?? "")}` === key)) {
+          issues.push({ sourceRow, message: `Funding opportunity “${name}” did not match a research record by program, school, and country.` });
+          continue;
+        }
         const typeLabel = normalizeHeader(String(cell(row, "type", "funding type")));
         const type = typeLabel.includes("application") ? "APPLICATION_FEE_WAIVER" : typeLabel.includes("tuition") ? "TUITION_WAIVER" : typeLabel.includes("other") ? "OTHER" : "SCHOLARSHIP";
         const amount = parseAmount(cell(row, "award amount", "amount"));
@@ -236,18 +324,19 @@ export function ResearchPage() {
         }]);
       }
       for (const row of mapped) {
-        const key = `${normalizeHeader(row.title)}|${normalizeHeader(row.institutionName ?? "")}|${normalizeHeader(row.countryCode ?? "")}`;
-        row.fundingOptions = fundingByKey.get(key) ?? [];
+        const key = `${normalizeHeader(row.entry.title)}|${normalizeHeader(row.entry.institutionName ?? "")}|${normalizeHeader(row.entry.countryCode ?? "")}`;
+        row.entry.fundingOptions = fundingByKey.get(key) ?? [];
       }
-      setImportRows(mapped);
+      if (!mapped.length && !issues.length) throw new Error("The research sheet did not contain any importable records.");
+      setImportRows(mapped); setImportIssues(issues); setExcludedExamples(examples);
     } catch (reason) { setImportError(reason instanceof Error ? reason.message : "Could not read this workbook."); }
   }
 
   async function confirmImport() {
-    if (!importRows?.length) return;
+    if (!importRows?.length || importIssues.length || (hasImportWarnings && !currencyWarningsConfirmed)) return;
     setImporting(true); setImportError("");
     try {
-      const summary = await requestApi<ImportSummary>("/research/import", { method: "POST", body: JSON.stringify({ entries: importRows }) });
+      const summary = await requestApi<ImportSummary>("/research/import", { method: "POST", body: JSON.stringify({ entries: importRows.map(({ sourceRow, entry }) => ({ sourceRow, entry })) }) });
       setImportSummary(summary); setImportRows(null); await load();
     } catch (reason) { setImportError(reason instanceof Error ? reason.message : "Could not import this workbook."); }
     finally { setImporting(false); }
@@ -256,7 +345,7 @@ export function ResearchPage() {
   return <section className="py-7">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Shared knowledge base</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Research</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Keep school, program, admissions, fee, and funding research together—with its source and last verification.</p></div>
-      <div className="flex flex-wrap gap-2"><button onClick={() => void exportWorkbook()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Download size={16} /> Export Excel</button><button onClick={() => { setImportOpen(true); setImportRows(null); setImportSummary(null); setImportError(""); setImportName(""); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><FileUp size={16} /> Import Excel</button><input id="research-import-file" type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(event) => { void chooseImport(event.target.files?.[0]); event.currentTarget.value = ""; }} /><button onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={17} /> Add research</button></div>
+      <div className="flex flex-wrap gap-2"><button onClick={() => void exportWorkbook()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Download size={16} /> Export Excel</button><button onClick={() => { setImportOpen(true); setImportRows(null); setImportIssues([]); setExcludedExamples([]); setCurrencyWarningsConfirmed(false); setImportSummary(null); setImportError(""); setImportName(""); }} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><FileUp size={16} /> Import Excel</button><input id="research-import-file" type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(event) => { void chooseImport(event.target.files?.[0]); event.currentTarget.value = ""; }} /><button onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"><Plus size={17} /> Add research</button></div>
     </header>
 
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
@@ -325,10 +414,10 @@ export function ResearchPage() {
         <div className="grid min-h-64 place-items-center px-5 py-9 text-center"><div><GraduationCap className="mx-auto text-[#6722a2]" size={30} /><h3 className="mt-3 font-semibold">{query || serviceFilter !== "ALL" || countryFilter !== "ALL" || statusFilter !== "ALL" ? "No matching research" : "Start your shared research library"}</h3><p className="mx-auto mt-1 max-w-lg text-sm leading-6 text-slate-500">{query || serviceFilter !== "ALL" || countryFilter !== "ALL" || statusFilter !== "ALL" ? "Try different search terms or filters." : "Save a school and program with its requirements, separate fee amounts, scholarship details, and source link so the team can find and verify it later."}</p>{!entries.length && !query && serviceFilter === "ALL" && countryFilter === "ALL" && statusFilter === "ALL" && <button onClick={() => setEditing("new")} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white"><Plus size={15} /> Add first record</button>}</div></div>
       ) : <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left"><thead className="bg-[#fbfaf8] text-[10px] font-bold uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-3">Program / research</th><th className="px-4 py-3">School / provider</th><th className="px-4 py-3">Destination</th><th className="px-4 py-3">Fees</th><th className="px-4 py-3">Funding</th><th className="px-4 py-3">Research health</th><th className="px-5 py-3">Owner</th></tr></thead><tbody className="divide-y divide-slate-100">{entries.map((entry) => <tr key={entry.id} onClick={() => setEditing(entry)} className="cursor-pointer transition hover:bg-[#fcfafc]">
         <td className="px-5 py-4"><p className="font-semibold text-slate-900">{entry.title}</p><p className="mt-1 text-xs text-slate-500">{serviceLabels[entry.serviceType]}{entry.subjectArea ? ` · ${entry.subjectArea}` : ""}{entry.degreeLevel ? ` · ${entry.degreeLevel}` : ""}</p></td>
-        <td className="px-4 py-4 text-sm text-slate-700">{entry.institutionName || entry.organization?.name || "—"}</td>
-        <td className="px-4 py-4 text-sm text-slate-700">{entry.countryCode || "—"}{entry.intake && <span className="mt-1 block text-xs text-slate-400">{entry.intake}</span>}</td>
-        <td className="px-4 py-4 text-xs text-slate-600"><span className="block">Tuition: {money(entry.tuitionAmount, entry.tuitionCurrency)}</span><span className="mt-1 block">Application: {money(entry.applicationFeeAmount, entry.applicationFeeCurrency)}</span></td>
-        <td className="max-w-48 px-4 py-4 text-xs text-slate-600"><span className="line-clamp-2">{entry.fundingOptions?.length ? entry.fundingOptions.map((option) => `${option.name} · ${fundingTypes.find((item) => item.value === option.type)?.label ?? "Funding"}`).join("; ") : entry.fundingNotes || "No funding options"}</span></td>
+        <td className="px-4 py-4 text-sm text-slate-700">{entry.institutionName || entry.organization?.name || "—"}{entry.programDuration && <span className="mt-1 block text-xs text-slate-400">{entry.programDuration}</span>}</td>
+        <td className="px-4 py-4 text-sm text-slate-700">{entry.countryCode || "—"}{entry.intake && <span className="mt-1 block text-xs text-slate-400">{entry.intake}</span>}{entry.applicationDeadlines && <span className="mt-1 block max-w-36 truncate text-xs text-amber-700" title={entry.applicationDeadlines}>{entry.applicationDeadlines}</span>}</td>
+        <td className="px-4 py-4 text-xs text-slate-600"><span className="block">Tuition: {money(entry.tuitionAmount, entry.tuitionCurrency)}{entry.tuitionBasis ? ` ${entry.tuitionBasis}` : ""}</span><span className="mt-1 block">Application: {money(entry.applicationFeeAmount, entry.applicationFeeCurrency)}</span>{entry.otherFees && <span className="mt-1 block max-w-40 truncate" title={entry.otherFees}>Other: {entry.otherFees}</span>}</td>
+        <td className="max-w-48 px-4 py-4 text-xs text-slate-600"><span className="line-clamp-2">{[entry.fundingOptions?.map((option) => `${option.name} · ${fundingTypes.find((item) => item.value === option.type)?.label ?? "Funding"}`).join("; "), entry.scholarshipAvailable, entry.fundingNotes].filter(Boolean).join("; ") || "No funding options"}</span></td>
         <td className="px-4 py-4"><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${entry.status === "VERIFIED" ? "bg-emerald-50 text-emerald-700" : entry.status === "ARCHIVED" ? "bg-slate-100 text-slate-500" : entry.status === "NEEDS_UPDATE" ? "bg-amber-50 text-amber-800" : "bg-violet-50 text-violet-700"}`}>{entry.status === "VERIFIED" && <CheckCircle2 size={12} />}{statusLabels[entry.status]}</span><span className="mt-1 block text-[10px] text-slate-400">{dateLabel(entry.verifiedAt)}</span></td>
         <td className="px-5 py-4 text-xs text-slate-600">{entry.owner?.displayName ?? "Unassigned"}</td>
       </tr>)}</tbody></table></div>}
@@ -337,7 +426,15 @@ export function ResearchPage() {
     {importOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3 sm:p-6"><section role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"><header className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Excel transfer</p><h2 id="import-dialog-title" className="mt-1 text-xl font-bold">{importSummary ? "Import complete" : importRows ? "Review import" : "Import previous research"}</h2><p className="mt-1 text-sm text-slate-500">{importName || "Excel workbook or CSV file"}</p></div><button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} aria-label="Close import dialog" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18} /></button></header>
       <div className="space-y-4 p-5">{importError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{importError}</p>}
         {importSummary ? <><div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-emerald-50 p-3"><p className="text-xl font-bold text-emerald-700">{importSummary.imported}</p><p className="text-xs text-emerald-700">Imported</p></div><div className="rounded-lg bg-slate-100 p-3"><p className="text-xl font-bold text-slate-700">{importSummary.skipped}</p><p className="text-xs text-slate-600">Duplicates skipped</p></div><div className="rounded-lg bg-red-50 p-3"><p className="text-xl font-bold text-red-700">{importSummary.failed}</p><p className="text-xs text-red-700">Could not import</p></div></div>{importSummary.rows.some((row) => row.status === "ERROR") && <div className="max-h-40 overflow-auto rounded-lg border border-slate-100 p-3 text-xs">{importSummary.rows.filter((row) => row.status === "ERROR").map((row) => <p key={row.row} className="py-1 text-red-700">Row {row.row}: {row.message}</p>)}</div>}<button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white">Done</button></> : <>
-          {importRows ? <><div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm text-violet-950">Found <strong>{importRows.length}</strong> research rows. Funding rows from a separate <strong>Funding</strong> sheet will attach to matching program rows. Existing exact matches will be skipped.</div><div className="max-h-64 overflow-auto rounded-xl border border-slate-100"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-[10px] uppercase text-slate-500"><tr><th className="p-2.5">Program</th><th className="p-2.5">School</th><th className="p-2.5">Country</th><th className="p-2.5">Funding options</th></tr></thead><tbody className="divide-y divide-slate-100">{importRows.slice(0, 12).map((row, index) => <tr key={index}><td className="p-2.5 font-medium">{row.title}</td><td className="p-2.5">{row.institutionName || "—"}</td><td className="p-2.5">{row.countryCode || "—"}</td><td className="p-2.5">{row.fundingOptions?.length ?? 0}</td></tr>)}</tbody></table>{importRows.length > 12 && <p className="px-3 py-2 text-xs text-slate-500">Showing 12 of {importRows.length} rows.</p>}</div><p className="text-xs text-slate-500">For best results, use the template. Import recognizes common school, course, fee, requirement, scholarship, and waiver column names.</p><button disabled={importing} onClick={() => void confirmImport()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Upload size={15} />{importing ? "Importing…" : `Import ${importRows.length} rows`}</button></> : <div><p className="text-sm text-slate-600">Select an Excel or CSV file. You can also download the two-sheet template to organize existing work first.</p><div className="mt-3 flex flex-wrap gap-2"><button onClick={() => document.getElementById("research-import-file")?.click()} className="inline-flex items-center gap-2 rounded-lg bg-[#6722a2] px-3 py-2 text-xs font-semibold text-white"><FileUp size={14} /> Choose file</button><button onClick={() => void downloadTemplate()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2]"><Download size={14} /> Download template</button></div></div>}
+          {importRows ? <>
+            <div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm text-violet-950">Found <strong>{importRows.length}</strong> research records. Continuation rows are combined with their program row. Funding entries match by program, school, and country. Existing exact matches will be skipped.</div>
+            {excludedExamples.length > 0 && <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">Excluded {excludedExamples.length} example/template row{excludedExamples.length === 1 ? "" : "s"}: {excludedExamples.map((row) => `row ${row}`).join(", ")}.</p>}
+            {importIssues.length > 0 && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3"><p className="text-sm font-semibold text-red-800">Resolve these rows before importing</p><ul className="mt-1 max-h-28 overflow-auto text-xs text-red-700">{importIssues.map((issue) => <li key={`${issue.sourceRow}-${issue.message}`} className="py-0.5">Row {issue.sourceRow}: {issue.message}</li>)}</ul></div>}
+            <div className="max-h-72 overflow-auto rounded-xl border border-slate-100"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-[10px] uppercase text-slate-500"><tr><th className="p-2.5">Row</th><th className="p-2.5">Program & school</th><th className="p-2.5">Country / intake</th><th className="p-2.5">Details</th></tr></thead><tbody className="divide-y divide-slate-100">{importRows.slice(0, 20).map((row) => <tr key={row.sourceRow} className="align-top"><td className="p-2.5 text-slate-400">{row.sourceRow}</td><td className="p-2.5"><p className="font-semibold">{row.entry.title}</p><p className="mt-0.5 text-slate-500">{row.entry.institutionName || "School not set"}</p></td><td className="p-2.5">{row.entry.countryCode || "—"}<p className="mt-0.5 text-slate-500">{row.entry.intake || "No intake"}</p></td><td className="p-2.5"><p>{row.entry.programDuration || "Duration not provided"}</p><p className="mt-0.5">{row.entry.tuitionAmount == null ? "Tuition not provided" : `${row.entry.tuitionCurrency ?? ""} ${row.entry.tuitionAmount}${row.entry.tuitionBasis ? ` ${row.entry.tuitionBasis}` : ""}`}</p><p className="mt-0.5">{row.entry.applicationDeadlines || "No application deadline"}</p><p className="mt-0.5">{row.entry.fundingOptions?.length ?? 0} matched funding option{row.entry.fundingOptions?.length === 1 ? "" : "s"}{row.entry.fundingNotes ? " · funding notes retained" : ""}</p>{row.warnings.map((warning) => <p key={warning} className="mt-1 text-amber-800">Review: {warning}</p>)}</td></tr>)}</tbody></table>{importRows.length > 20 && <p className="px-3 py-2 text-xs text-slate-500">Showing 20 of {importRows.length} records.</p>}</div>
+            <p className="text-xs text-slate-500">Check the detected currency and fees before importing. Unmatched continuation or funding rows stop the import so data is not silently dropped.</p>
+            {hasImportWarnings && <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><input type="checkbox" className="mt-0.5 accent-[#6722a2]" checked={currencyWarningsConfirmed} onChange={(event) => setCurrencyWarningsConfirmed(event.target.checked)} />I reviewed the currency conflicts above and want to continue with the detected currencies.</label>}
+            <button disabled={importing || importIssues.length > 0 || importRows.length === 0 || (hasImportWarnings && !currencyWarningsConfirmed)} onClick={() => void confirmImport()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"><Upload size={15} />{importing ? "Importing…" : importIssues.length ? "Fix workbook rows to continue" : hasImportWarnings && !currencyWarningsConfirmed ? "Review currency warnings to continue" : `Import ${importRows.length} records`}</button>
+          </> : <div><p className="text-sm text-slate-600">Select an Excel or CSV file. The importer accepts the Research and Funding sheets and groups detail rows beneath each named program.</p><div className="mt-3 flex flex-wrap gap-2"><button onClick={() => document.getElementById("research-import-file")?.click()} className="inline-flex items-center gap-2 rounded-lg bg-[#6722a2] px-3 py-2 text-xs font-semibold text-white"><FileUp size={14} /> Choose file</button><button onClick={() => void downloadTemplate()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2]"><Download size={14} /> Download template</button></div></div>}
           <button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Close</button>
         </>}
       </div></section></div>}
@@ -367,7 +464,7 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
       tuitionCurrency: form.tuitionAmount ? form.tuitionCurrency : undefined,
       applicationFeeAmount: form.applicationFeeAmount ? Number(form.applicationFeeAmount) : null,
       applicationFeeCurrency: form.applicationFeeAmount ? form.applicationFeeCurrency : undefined,
-      admissionRequirements: form.admissionRequirements || undefined, fundingNotes: form.fundingNotes || undefined, notes: form.notes || undefined,
+      admissionRequirements: form.admissionRequirements || undefined, scholarshipAvailable: form.scholarshipAvailable || undefined, fundingNotes: form.fundingNotes || undefined, notes: form.notes || undefined,
       sourceUrl: form.sourceUrl || undefined, verifiedAt: form.verifiedAt ? new Date(`${form.verifiedAt}T12:00:00`).toISOString() : null,
       ownerId: form.ownerId || null,
       fundingOptions: form.fundingOptions.filter((option) => option.name.trim()).map((option) => ({
@@ -408,6 +505,7 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
           <Field label={studyAbroad ? "Subject area" : "Topic / specialization"}><input className="research-input" maxLength={160} value={form.subjectArea} onChange={(event) => set("subjectArea", event.target.value)} placeholder={studyAbroad ? "Health sciences, nursing…" : "Area of interest"} /></Field>
           <Field label={studyAbroad ? "Degree / level" : "Level / audience"}><input className="research-input" maxLength={100} value={form.degreeLevel} onChange={(event) => set("degreeLevel", event.target.value)} placeholder="Undergraduate, postgraduate…" /></Field>
           <Field label="Intake / period"><input className="research-input" maxLength={120} value={form.intake} onChange={(event) => set("intake", event.target.value)} placeholder="e.g. Fall 2027" /></Field>
+          <Field label="Program duration"><input className="research-input" maxLength={120} value={form.programDuration} onChange={(event) => set("programDuration", event.target.value)} placeholder="e.g. 12 months" /></Field>
           <Field label="Research owner">
             <Select value={form.ownerId || "UNASSIGNED"} onValueChange={(value) => set("ownerId", value === "UNASSIGNED" ? "" : value)}>
               <SelectTrigger className="h-10 w-full text-sm">
@@ -426,12 +524,16 @@ function ResearchDialog({ entry, members, onClose, onSaved }: { entry: ResearchE
         </div>
         <div className="rounded-xl border border-slate-100 p-4"><p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Costs</p><div className="grid gap-4 sm:grid-cols-2">
           <MoneyField label="Tuition / service cost" amount={form.tuitionAmount} currency={form.tuitionCurrency} onAmount={(value) => set("tuitionAmount", value)} onCurrency={(value) => set("tuitionCurrency", value)} />
+          <Field label="Tuition basis"><input className="research-input" maxLength={100} value={form.tuitionBasis} onChange={(event) => set("tuitionBasis", event.target.value)} placeholder="e.g. per semester" /></Field>
           <MoneyField label="Application fee" amount={form.applicationFeeAmount} currency={form.applicationFeeCurrency} onAmount={(value) => set("applicationFeeAmount", value)} onCurrency={(value) => set("applicationFeeCurrency", value)} />
         </div></div>
+        <Field label="Application deadline(s)"><textarea className="research-input min-h-16 resize-y" maxLength={1000} value={form.applicationDeadlines} onChange={(event) => set("applicationDeadlines", event.target.value)} placeholder="Keep priority and final deadlines, including their labels." /></Field>
         <Field label={studyAbroad ? "Admission requirements" : "Requirements / details"}><textarea className="research-input min-h-24 resize-y" maxLength={8000} value={form.admissionRequirements} onChange={(event) => set("admissionRequirements", event.target.value)} placeholder="Entry requirements, documents, test scores, eligibility…" /></Field>
-        <section className="rounded-xl border border-slate-100 p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-600">Scholarships & waivers</p><p className="mt-1 text-[11px] text-slate-400">Save each funding opportunity with its own criteria and deadline.</p></div><button type="button" onClick={() => set("fundingOptions", [...form.fundingOptions, blankFunding()])} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2] hover:bg-violet-50"><Plus size={14} /> Add opportunity</button></div>
+        <Field label="Other fees"><textarea className="research-input min-h-16 resize-y" maxLength={8000} value={form.otherFees} onChange={(event) => set("otherFees", event.target.value)} placeholder="Additional fees and what they cover." /></Field>
+        <section className="rounded-xl border border-slate-100 p-4"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold uppercase tracking-wide text-slate-600">Scholarships & waivers</p><p className="mt-1 text-[11px] text-slate-400">Keep general scholarship details separate from individually listed awards.</p></div><button type="button" onClick={() => set("fundingOptions", [...form.fundingOptions, blankFunding()])} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#6722a2] hover:bg-violet-50"><Plus size={14} /> Add opportunity</button></div>
+          <Field label="Scholarship available"><textarea className="research-input min-h-16 resize-y" maxLength={8000} value={form.scholarshipAvailable} onChange={(event) => set("scholarshipAvailable", event.target.value)} placeholder="General scholarship availability, such as awards for all admitted students." /></Field>
           {form.fundingOptions.length === 0 ? <p className="rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-500">No funding opportunities added.</p> : <div className="space-y-3">{form.fundingOptions.map((option, index) => <div key={index} className="rounded-xl border border-slate-200 bg-[#fdfcfb] p-3"><div className="grid gap-3 sm:grid-cols-2"><Field label="Opportunity name" required><input className="research-input" required value={option.name} onChange={(event) => updateFunding(index, "name", event.target.value)} placeholder="e.g. International Student Scholarship" /></Field><Field label="Type"><Select value={option.type} onValueChange={(value) => updateFunding(index, "type", value as FundingType)}><SelectTrigger className="h-10 w-full text-sm"><SelectValue /></SelectTrigger><SelectContent>{fundingTypes.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent></Select></Field><MoneyField label="Award amount" amount={option.amount} currency={option.currency} onAmount={(value) => updateFunding(index, "amount", value)} onCurrency={(value) => updateFunding(index, "currency", value)} /><Field label="Deadline"><input className="research-input" type="date" value={option.deadline} onChange={(event) => updateFunding(index, "deadline", event.target.value)} /></Field><Field label="Eligibility"><input className="research-input" value={option.eligibility} onChange={(event) => updateFunding(index, "eligibility", event.target.value)} placeholder="Applicant type, grades, program…" /></Field><Field label="Funding source URL"><input className="research-input" type="url" value={option.sourceUrl} onChange={(event) => updateFunding(index, "sourceUrl", event.target.value)} placeholder="Official scholarship page" /></Field></div><button type="button" onClick={() => set("fundingOptions", form.fundingOptions.filter((_, itemIndex) => itemIndex !== index))} className="mt-2 text-xs font-semibold text-red-700 hover:underline">Remove opportunity</button></div>)}</div>}
-          <Field label="Other funding context"><textarea className="research-input mt-1.5 min-h-16 resize-y" maxLength={8000} value={form.fundingNotes} onChange={(event) => set("fundingNotes", event.target.value)} placeholder="General notes on available funding, combined awards, or fee waiver policies…" /></Field>
+          <Field label="Other funding context"><textarea className="research-input mt-1.5 min-h-16 resize-y" maxLength={8000} value={form.fundingNotes} onChange={(event) => set("fundingNotes", event.target.value)} placeholder="General notes on combined awards, fee waiver policies, and other funding context…" /></Field>
         </section>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Official source URL"><div className="relative"><input className="research-input pr-9" type="url" maxLength={1000} value={form.sourceUrl} onChange={(event) => set("sourceUrl", event.target.value)} placeholder="https://university.edu/program" />{form.sourceUrl && <a aria-label="Open source link" href={form.sourceUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="absolute right-3 top-3 text-slate-400 hover:text-[#6722a2]"><ExternalLink size={15} /></a>}</div></Field>
           <Field label="Verification status">
