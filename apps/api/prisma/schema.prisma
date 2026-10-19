@@ -184,7 +184,6 @@ model Organization {
   opportunities Opportunity[]
   projects     Project[]
   researchEntries ResearchEntry[]
-  studentCases StudentCase[]
 
   @@index([name])
   @@map("organizations")

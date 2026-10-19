@@ -1,18 +1,19 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { CaseProgramStatus, CrmServiceType, ResearchStatus, StudentCaseStage } from "../generated/prisma/client.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AddCaseProgramDto, CreateStudentCaseDto, UpdateCaseProgramDto, UpdateStudentCaseDto } from "./cases.dto.js";
 
 const programInclude = {
-  researchEntry: { include: { fundingOptions: { orderBy: { type: "asc" as const } } } },
-} as const;
+  researchEntry: { include: { fundingOptions: { orderBy: { type: "asc" } } } },
+} satisfies Prisma.CaseProgramInclude;
 const caseInclude = {
   owner: { select: { id: true, displayName: true, email: true } },
   createdBy: { select: { id: true, displayName: true } },
-  programs: { orderBy: [{ applicationDeadline: "asc" as const }, { createdAt: "asc" as const }], include: programInclude },
+  programs: { orderBy: [{ applicationDeadline: "asc" }, { createdAt: "asc" }], include: programInclude },
   _count: { select: { programs: true } },
-} as const;
+} satisfies Prisma.StudentCaseInclude;
 
 @Injectable()
 export class CasesService {
