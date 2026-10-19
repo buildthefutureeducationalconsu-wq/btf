@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { CrmServiceType, OrganizationType, ResearchStatus } from "../generated/prisma/client.js";
+import { CrmServiceType, OrganizationType, ResearchStatus, type Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
 import type { CreateResearchEntryDto, ResearchImportItemDto, UpdateResearchEntryDto } from "./research.dto.js";
@@ -23,13 +23,12 @@ export class ResearchService {
     if (hasRangeStart && dto.tuitionAmount != null) throw new BadRequestException("Enter a single tuition amount or a tuition range, not both.");
   }
 
-  list(filters: { query?: string; service?: string; country?: string; status?: string }) {
+  async list(filters: { query?: string; service?: string; country?: string; status?: string; page?: number; pageSize?: number }) {
     const service = Object.values(CrmServiceType).includes(filters.service as CrmServiceType) ? filters.service as CrmServiceType : undefined;
     const status = Object.values(ResearchStatus).includes(filters.status as ResearchStatus) ? filters.status as ResearchStatus : undefined;
     const country = filters.country?.trim().toUpperCase();
     const q = filters.query?.trim();
-    return this.prisma.researchEntry.findMany({
-      where: {
+    const where: Prisma.ResearchEntryWhereInput = {
         ...(service ? { serviceType: service } : {}),
         ...(status ? { status } : {}),
         ...(country ? { countryCode: country } : {}),
@@ -39,10 +38,24 @@ export class ResearchService {
           { subjectArea: { contains: q, mode: "insensitive" } },
           { organization: { name: { contains: q, mode: "insensitive" } } },
         ] } : {}),
-      },
-      orderBy: [{ updatedAt: "desc" }],
-      include,
-    });
+    };
+    const pageSize = Math.min(100, Math.max(1, Math.floor(filters.pageSize || 25)));
+    const total = await this.prisma.researchEntry.count({ where });
+    const totalPages = Math.ceil(total / pageSize);
+    const page = Math.min(Math.max(1, Math.floor(filters.page || 1)), Math.max(1, totalPages));
+    const [items, allTotal, verified, needsAttention] = await Promise.all([
+      this.prisma.researchEntry.findMany({
+        where,
+        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include,
+      }),
+      this.prisma.researchEntry.count(),
+      this.prisma.researchEntry.count({ where: { status: ResearchStatus.VERIFIED } }),
+      this.prisma.researchEntry.count({ where: { status: { in: [ResearchStatus.NEEDS_UPDATE, ResearchStatus.TO_VERIFY] } } }),
+    ]);
+    return { items, total, page, pageSize, totalPages, stats: { total: allTotal, verified, needsAttention } };
   }
 
   async options() {

@@ -10,8 +10,8 @@ export class ResearchController {
   constructor(private readonly researchService: ResearchService) {}
 
   @Get()
-  list(@Query("q") query?: string, @Query("service") service?: string, @Query("country") country?: string, @Query("status") status?: string) {
-    return this.researchService.list({ query, service, country, status });
+  list(@Query("q") query?: string, @Query("service") service?: string, @Query("country") country?: string, @Query("status") status?: string, @Query("page") page?: string, @Query("pageSize") pageSize?: string) {
+    return this.researchService.list({ query, service, country, status, page: Number(page) || 1, pageSize: Number(pageSize) || 25 });
   }
 
   @Get("options")

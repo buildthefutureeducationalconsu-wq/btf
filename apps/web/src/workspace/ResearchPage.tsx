@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { ReactNode } from "react";
-import { BookMarked, CheckCircle2, CircleAlert, Download, ExternalLink, FileUp, Filter, GraduationCap, Plus, Search, ShieldCheck, Upload, X } from "lucide-react";
+import { BookMarked, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Download, ExternalLink, FileUp, Filter, GraduationCap, Plus, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.js";
 
@@ -31,6 +31,7 @@ type ResearchEntry = {
   fundingOptions: FundingOption[];
 };
 type Options = { members: Member[]; countries: string[] };
+type ResearchListResponse = { items: ResearchEntry[]; total: number; page: number; pageSize: number; totalPages: number; stats: { total: number; verified: number; needsAttention: number } };
 type FormState = {
   serviceType: ServiceType; title: string; institutionName: string; countryCode: string; subjectArea: string;
   degreeLevel: string; intake: string; programDuration: string; studyOptions: string; programDelivery: string; tuitionAmount: string; tuitionMinAmount: string; tuitionMaxAmount: string; tuitionCurrency: string; tuitionBasis: string; tuitionNotes: string; applicationFeeAmount: string;
@@ -261,6 +262,11 @@ function tuitionLabel(entry: Pick<ResearchEntry, "tuitionAmount" | "tuitionMinAm
 
 export function ResearchPage() {
   const [entries, setEntries] = useState<ResearchEntry[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [stats, setStats] = useState({ total: 0, verified: 0, needsAttention: 0 });
   const [options, setOptions] = useState<Options>({ members: [], countries: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -281,32 +287,46 @@ export function ResearchPage() {
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
 
   const load = useCallback(async () => {
-    setError("");
+    setError(""); setLoading(true);
     try {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
       if (serviceFilter !== "ALL") params.set("service", serviceFilter);
       if (countryFilter !== "ALL") params.set("country", countryFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
-      const [records, optionData] = await Promise.all([
-        requestApi<ResearchEntry[]>(`/research${params.size ? `?${params.toString()}` : ""}`),
+      params.set("page", String(page)); params.set("pageSize", String(pageSize));
+      const [result, optionData] = await Promise.all([
+        requestApi<ResearchListResponse>(`/research?${params.toString()}`),
         requestApi<Options>("/research/options"),
       ]);
-      setEntries(records); setOptions(optionData);
+      setEntries(result.items); setTotal(result.total); setTotalPages(result.totalPages); setPage(result.page); setStats(result.stats); setOptions(optionData);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load the research library.");
     } finally { setLoading(false); }
-  }, [query, serviceFilter, countryFilter, statusFilter]);
+  }, [query, serviceFilter, countryFilter, statusFilter, page, pageSize]);
   useEffect(() => { const timer = window.setTimeout(() => void load(), 180); return () => window.clearTimeout(timer); }, [load]);
 
-  const verifiedCount = useMemo(() => entries.filter((entry) => entry.status === "VERIFIED").length, [entries]);
-  const needsReviewCount = useMemo(() => entries.filter((entry) => entry.status === "NEEDS_UPDATE" || entry.status === "TO_VERIFY").length, [entries]);
+  const verifiedCount = stats.verified;
+  const needsReviewCount = stats.needsAttention;
   const hasImportWarnings = Boolean(importRows?.some((row) => row.warnings.length > 0));
 
   async function exportWorkbook() {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (serviceFilter !== "ALL") params.set("service", serviceFilter);
+    if (countryFilter !== "ALL") params.set("country", countryFilter);
+    if (statusFilter !== "ALL") params.set("status", statusFilter);
+    params.set("page", "1"); params.set("pageSize", "100");
+    const first = await requestApi<ResearchListResponse>(`/research?${params.toString()}`);
+    const allEntries = [...first.items];
+    for (let currentPage = 2; currentPage <= first.totalPages; currentPage += 1) {
+      params.set("page", String(currentPage));
+      const next = await requestApi<ResearchListResponse>(`/research?${params.toString()}`);
+      allEntries.push(...next.items);
+    }
     const XLSX = await import("xlsx");
     const book = XLSX.utils.book_new();
-    const mainRows = entries.map((entry) => ({
+    const mainRows = allEntries.map((entry) => ({
       "Service area": serviceLabels[entry.serviceType], "Program / research": entry.title, "School / provider": entry.institutionName ?? "",
       "Destination country": entry.countryCode ?? "", "Subject area": entry.subjectArea ?? "", "Degree / level": entry.degreeLevel ?? "",
       "Intake / period": entry.intake ?? "", "Program duration": entry.programDuration ?? "", "Study options": entry.studyOptions ?? "", "Program delivery": entry.programDelivery ?? "",
@@ -318,7 +338,7 @@ export function ResearchPage() {
       "Official source URL": entry.sourceUrl ?? "", "Verification status": statusLabels[entry.status], "Last verified": entry.verifiedAt?.slice(0, 10) ?? "",
       "Research owner": entry.owner?.displayName ?? "", "Record ID": entry.id,
     }));
-    const fundingRows = entries.flatMap((entry) => (entry.fundingOptions ?? []).map((option) => ({
+    const fundingRows = allEntries.flatMap((entry) => (entry.fundingOptions ?? []).map((option) => ({
       "Program / research": entry.title, "School / provider": entry.institutionName ?? "", "Destination country": entry.countryCode ?? "",
       "Opportunity name": option.name, "Type": fundingTypes.find((type) => type.value === option.type)?.label ?? option.type,
       "Award amount": option.amount ?? "", "Currency": option.currency ?? "", "Eligibility": option.eligibility ?? "",
@@ -430,7 +450,8 @@ export function ResearchPage() {
     setImporting(true); setImportError("");
     try {
       const summary = await requestApi<ImportSummary>("/research/import", { method: "POST", body: JSON.stringify({ entries: importRows.map(({ sourceRow, entry }) => ({ sourceRow, entry })) }) });
-      setImportSummary(summary); setImportRows(null); await load();
+      setImportSummary(summary); setImportRows(null);
+      if (page === 1) await load(); else setPage(1);
     } catch (reason) { setImportError(reason instanceof Error ? reason.message : "Could not import this workbook."); }
     finally { setImporting(false); }
   }
@@ -443,7 +464,7 @@ export function ResearchPage() {
 
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
     <div className="mt-6 grid gap-3 sm:grid-cols-3">
-      <Metric icon={<BookMarked size={17} />} label="Research records" value={loading ? "—" : String(entries.length)} detail="Across all BTF services" />
+      <Metric icon={<BookMarked size={17} />} label="Research records" value={loading ? "—" : String(stats.total)} detail="Across all BTF services" />
       <Metric icon={<ShieldCheck size={17} />} label="Verified" value={loading ? "—" : String(verifiedCount)} detail="Backed by a checked source" />
       <Metric icon={<CircleAlert size={17} />} label="Needs attention" value={loading ? "—" : String(needsReviewCount)} detail="Verify or revisit these records" />
     </div>
@@ -452,9 +473,9 @@ export function ResearchPage() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div><h2 className="font-bold">Research library</h2><p className="mt-0.5 text-xs text-slate-500">Study abroad is the main collection. Use service type for other BTF work.</p></div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-[#8a42c4] focus-within:ring-2 focus-within:ring-[#8a42c4]/15"><Search size={15} /><span className="sr-only">Search research</span><input className="w-36 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 sm:w-48" placeholder="School, course, subject…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-[#8a42c4] focus-within:ring-2 focus-within:ring-[#8a42c4]/15"><Search size={15} /><span className="sr-only">Search research</span><input className="w-36 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 sm:w-48" placeholder="School, course, subject…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} /></label>
           <div className="w-44">
-            <Select value={serviceFilter} onValueChange={setServiceFilter}>
+            <Select value={serviceFilter} onValueChange={(value) => { setServiceFilter(value); setPage(1); }}>
               <SelectTrigger aria-label="Service type" className="h-10 text-xs text-slate-700">
                 <div className="flex items-center gap-1.5 truncate">
                   <Filter size={13} className="shrink-0 text-slate-400" />
@@ -472,7 +493,7 @@ export function ResearchPage() {
             </Select>
           </div>
           <div className="w-36">
-            <Select value={countryFilter} onValueChange={setCountryFilter}>
+            <Select value={countryFilter} onValueChange={(value) => { setCountryFilter(value); setPage(1); }}>
               <SelectTrigger aria-label="Filter by destination" className="h-10 text-xs text-slate-700">
                 <SelectValue placeholder="All countries" />
               </SelectTrigger>
@@ -487,7 +508,7 @@ export function ResearchPage() {
             </Select>
           </div>
           <div className="w-36">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); setPage(1); }}>
               <SelectTrigger aria-label="Filter by verification status" className="h-10 text-xs text-slate-700">
                 <SelectValue placeholder="All status" />
               </SelectTrigger>
@@ -514,8 +535,21 @@ export function ResearchPage() {
         <td className="px-4 py-4"><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${entry.status === "VERIFIED" ? "bg-emerald-50 text-emerald-700" : entry.status === "ARCHIVED" ? "bg-slate-100 text-slate-500" : entry.status === "NEEDS_UPDATE" ? "bg-amber-50 text-amber-800" : "bg-violet-50 text-violet-700"}`}>{entry.status === "VERIFIED" && <CheckCircle2 size={12} />}{statusLabels[entry.status]}</span><span className="mt-1 block text-[10px] text-slate-400">{dateLabel(entry.verifiedAt)}</span></td>
         <td className="px-5 py-4 text-xs text-slate-600">{entry.owner?.displayName ?? "Unassigned"}</td>
       </tr>)}</tbody></table></div>}
+      {!loading && total > 0 && <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3">
+        <p className="text-xs text-slate-500">Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total} results</p>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-slate-500">Rows
+            <select aria-label="Rows per page" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-[#8a42c4]">
+              {[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          <span className="text-xs text-slate-500">Page {page} of {totalPages}</span>
+          <button aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft size={16} /></button>
+          <button aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><ChevronRight size={16} /></button>
+        </div>
+      </footer>}
     </section>
-    {editing !== null && <ResearchDialog entry={editing === "new" ? null : editing} members={options.members} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); setLoading(true); await load(); }} />}
+    {editing !== null && <ResearchDialog entry={editing === "new" ? null : editing} members={options.members} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); setLoading(true); if (page === 1) await load(); else setPage(1); }} />}
     {importOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-3 sm:p-6"><section role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"><header className="flex items-start justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8a42c4]">Excel transfer</p><h2 id="import-dialog-title" className="mt-1 text-xl font-bold">{importSummary ? "Import complete" : importRows ? "Review import" : "Import previous research"}</h2><p className="mt-1 text-sm text-slate-500">{importName || "Excel workbook or CSV file"}</p></div><button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} aria-label="Close import dialog" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18} /></button></header>
       <div className="space-y-4 p-5">{importError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{importError}</p>}
         {importSummary ? <><div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-emerald-50 p-3"><p className="text-xl font-bold text-emerald-700">{importSummary.imported}</p><p className="text-xs text-emerald-700">Imported</p></div><div className="rounded-lg bg-slate-100 p-3"><p className="text-xl font-bold text-slate-700">{importSummary.skipped}</p><p className="text-xs text-slate-600">Duplicates skipped</p></div><div className="rounded-lg bg-red-50 p-3"><p className="text-xl font-bold text-red-700">{importSummary.failed}</p><p className="text-xs text-red-700">Could not import</p></div></div>{importSummary.rows.some((row) => row.status === "ERROR") && <div className="max-h-40 overflow-auto rounded-lg border border-slate-100 p-3 text-xs">{importSummary.rows.filter((row) => row.status === "ERROR").map((row) => <p key={row.row} className="py-1 text-red-700">Row {row.row}: {row.message}</p>)}</div>}<button onClick={() => { setImportOpen(false); setImportRows(null); setImportSummary(null); setImportError(""); }} className="w-full rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white">Done</button></> : <>
