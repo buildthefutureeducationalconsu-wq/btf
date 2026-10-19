@@ -15,6 +15,14 @@ const include = {
 export class ResearchService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private validateTuition(dto: CreateResearchEntryDto) {
+    const hasRangeStart = dto.tuitionMinAmount != null;
+    const hasRangeEnd = dto.tuitionMaxAmount != null;
+    if (hasRangeStart !== hasRangeEnd) throw new BadRequestException("Enter both the minimum and maximum tuition values.");
+    if (hasRangeStart && dto.tuitionMinAmount! > dto.tuitionMaxAmount!) throw new BadRequestException("Tuition minimum cannot exceed tuition maximum.");
+    if (hasRangeStart && dto.tuitionAmount != null) throw new BadRequestException("Enter a single tuition amount or a tuition range, not both.");
+  }
+
   list(filters: { query?: string; service?: string; country?: string; status?: string }) {
     const service = Object.values(CrmServiceType).includes(filters.service as CrmServiceType) ? filters.service as CrmServiceType : undefined;
     const status = Object.values(ResearchStatus).includes(filters.status as ResearchStatus) ? filters.status as ResearchStatus : undefined;
@@ -44,6 +52,7 @@ export class ResearchService {
   }
 
   async create(identity: AdminIdentity, dto: CreateResearchEntryDto) {
+    this.validateTuition(dto);
     const ownerId = dto.ownerId || identity.id;
     await this.ensureActiveMember(ownerId);
     const organizationId = await this.resolveInstitution(dto.institutionName, dto.countryCode, dto.sourceUrl, dto.serviceType);
@@ -53,9 +62,10 @@ export class ResearchService {
       data: {
         serviceType: dto.serviceType, title: dto.title, institutionName: dto.institutionName || null,
         organizationId, countryCode, subjectArea: dto.subjectArea || null, degreeLevel: dto.degreeLevel || null,
-        intake: dto.intake || null, programDuration: dto.programDuration || null,
-        tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null, tuitionBasis: dto.tuitionBasis || null,
-        applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null,
+        intake: dto.intake || null, programDuration: dto.programDuration || null, studyOptions: dto.studyOptions || null, programDelivery: dto.programDelivery || null,
+        tuitionAmount: dto.tuitionAmount ?? null, tuitionMinAmount: dto.tuitionMinAmount ?? null, tuitionMaxAmount: dto.tuitionMaxAmount ?? null,
+        tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null, tuitionBasis: dto.tuitionBasis || null, tuitionNotes: dto.tuitionNotes || null,
+        applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null, applicationFeeNotes: dto.applicationFeeNotes || null,
         applicationDeadlines: dto.applicationDeadlines || null, otherFees: dto.otherFees || null,
         admissionRequirements: dto.admissionRequirements || null, scholarshipAvailable: dto.scholarshipAvailable || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
         sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY, verifiedAt,
@@ -97,6 +107,7 @@ export class ResearchService {
   }
 
   async update(id: string, dto: UpdateResearchEntryDto) {
+    this.validateTuition(dto);
     const current = await this.prisma.researchEntry.findUnique({ where: { id }, select: { id: true, verifiedAt: true, organizationId: true } });
     if (!current) throw new NotFoundException("Research record not found.");
     if (dto.ownerId) await this.ensureActiveMember(dto.ownerId);
@@ -108,9 +119,10 @@ export class ResearchService {
       data: {
         serviceType: dto.serviceType, title: dto.title, institutionName: dto.institutionName || null, organizationId,
         countryCode: dto.countryCode?.toUpperCase() || null, subjectArea: dto.subjectArea || null, degreeLevel: dto.degreeLevel || null,
-        intake: dto.intake || null, programDuration: dto.programDuration || null,
-        tuitionAmount: dto.tuitionAmount ?? null, tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null, tuitionBasis: dto.tuitionBasis || null,
-        applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null,
+        intake: dto.intake || null, programDuration: dto.programDuration || null, studyOptions: dto.studyOptions || null, programDelivery: dto.programDelivery || null,
+        tuitionAmount: dto.tuitionAmount ?? null, tuitionMinAmount: dto.tuitionMinAmount ?? null, tuitionMaxAmount: dto.tuitionMaxAmount ?? null,
+        tuitionCurrency: dto.tuitionCurrency?.toUpperCase() || null, tuitionBasis: dto.tuitionBasis || null, tuitionNotes: dto.tuitionNotes || null,
+        applicationFeeAmount: dto.applicationFeeAmount ?? null, applicationFeeCurrency: dto.applicationFeeCurrency?.toUpperCase() || null, applicationFeeNotes: dto.applicationFeeNotes || null,
         applicationDeadlines: dto.applicationDeadlines || null, otherFees: dto.otherFees || null,
         admissionRequirements: dto.admissionRequirements || null, scholarshipAvailable: dto.scholarshipAvailable || null, fundingNotes: dto.fundingNotes || null, notes: dto.notes || null,
         sourceUrl: dto.sourceUrl || null, status: dto.status ?? ResearchStatus.TO_VERIFY,

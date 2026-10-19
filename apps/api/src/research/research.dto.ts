@@ -54,8 +54,20 @@ export class CreateResearchEntryDto {
   @IsOptional() @IsString() @MaxLength(120)
   programDuration?: string;
 
+  @IsOptional() @IsString() @MaxLength(500)
+  studyOptions?: string;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  programDelivery?: string;
+
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
   tuitionAmount?: number | null;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
+  tuitionMinAmount?: number | null;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
+  tuitionMaxAmount?: number | null;
 
   @IsOptional() @IsString() @Length(3, 3)
   tuitionCurrency?: string;
@@ -63,11 +75,17 @@ export class CreateResearchEntryDto {
   @IsOptional() @IsString() @MaxLength(100)
   tuitionBasis?: string;
 
+  @IsOptional() @IsString() @MaxLength(8000)
+  tuitionNotes?: string;
+
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999)
   applicationFeeAmount?: number | null;
 
   @IsOptional() @IsString() @Length(3, 3)
   applicationFeeCurrency?: string;
+
+  @IsOptional() @IsString() @MaxLength(8000)
+  applicationFeeNotes?: string;
 
   @IsOptional() @IsString() @MaxLength(1000)
   applicationDeadlines?: string;
