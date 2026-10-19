@@ -1,0 +1,129 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { CaseProgramStatus, CrmServiceType, ResearchStatus, StudentCaseStage } from "../generated/prisma/client.js";
+import type { AdminIdentity } from "../auth/auth.types.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import type { AddCaseProgramDto, CreateStudentCaseDto, UpdateCaseProgramDto, UpdateStudentCaseDto } from "./cases.dto.js";
+
+const programInclude = {
+  researchEntry: { include: { fundingOptions: { orderBy: { type: "asc" as const } } } },
+} as const;
+const caseInclude = {
+  owner: { select: { id: true, displayName: true, email: true } },
+  createdBy: { select: { id: true, displayName: true } },
+  programs: { orderBy: [{ applicationDeadline: "asc" as const }, { createdAt: "asc" as const }], include: programInclude },
+  _count: { select: { programs: true } },
+} as const;
+
+@Injectable()
+export class CasesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  list(filters: { query?: string; service?: string; stage?: string }) {
+    const service = Object.values(CrmServiceType).includes(filters.service as CrmServiceType) ? filters.service as CrmServiceType : undefined;
+    const stage = Object.values(StudentCaseStage).includes(filters.stage as StudentCaseStage) ? filters.stage as StudentCaseStage : undefined;
+    const query = filters.query?.trim();
+    return this.prisma.studentCase.findMany({
+      where: {
+        ...(service ? { serviceType: service } : {}), ...(stage ? { stage } : {}),
+        ...(query ? { OR: [
+          { fullName: { contains: query, mode: "insensitive" } },
+          { email: { contains: query, mode: "insensitive" } },
+          { subjectArea: { contains: query, mode: "insensitive" } },
+          { targetIntake: { contains: query, mode: "insensitive" } },
+        ] } : {}),
+      },
+      orderBy: [{ updatedAt: "desc" }], include: caseInclude,
+    });
+  }
+
+  async options() {
+    const [members, research] = await Promise.all([
+      this.prisma.userProfile.findMany({ where: { isActive: true }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }),
+      this.prisma.researchEntry.findMany({ where: { status: { not: ResearchStatus.ARCHIVED } }, orderBy: [{ institutionName: "asc" }, { title: "asc" }], take: 1000, include: { fundingOptions: { orderBy: { type: "asc" } } } }),
+    ]);
+    return { members, research };
+  }
+
+  async get(id: string) {
+    const studentCase = await this.prisma.studentCase.findUnique({ where: { id }, include: caseInclude });
+    if (!studentCase) throw new NotFoundException("Student case not found.");
+    return studentCase;
+  }
+
+  async create(identity: AdminIdentity, dto: CreateStudentCaseDto) {
+    const ownerId = dto.ownerId || identity.id;
+    await this.ensureActiveOwner(ownerId);
+    return this.prisma.studentCase.create({
+      data: {
+        fullName: dto.fullName, email: dto.email || null, phone: dto.phone || null,
+        serviceType: dto.serviceType, stage: dto.stage ?? StudentCaseStage.ENQUIRY,
+        destinationCountry: dto.destinationCountry?.toUpperCase() || null, subjectArea: dto.subjectArea || null,
+        studyLevel: dto.studyLevel || null, targetIntake: dto.targetIntake || null,
+        budgetAmount: dto.budgetAmount ?? null, budgetCurrency: dto.budgetCurrency?.toUpperCase() || null,
+        notes: dto.notes || null, ownerId, createdById: identity.id,
+      }, include: caseInclude,
+    });
+  }
+
+  async update(id: string, dto: UpdateStudentCaseDto) {
+    const exists = await this.prisma.studentCase.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) throw new NotFoundException("Student case not found.");
+    if (dto.ownerId) await this.ensureActiveOwner(dto.ownerId);
+    return this.prisma.studentCase.update({
+      where: { id }, data: {
+        fullName: dto.fullName, email: dto.email || null, phone: dto.phone || null, serviceType: dto.serviceType,
+        stage: dto.stage ?? StudentCaseStage.ENQUIRY, destinationCountry: dto.destinationCountry?.toUpperCase() || null,
+        subjectArea: dto.subjectArea || null, studyLevel: dto.studyLevel || null, targetIntake: dto.targetIntake || null,
+        budgetAmount: dto.budgetAmount ?? null, budgetCurrency: dto.budgetCurrency?.toUpperCase() || null,
+        notes: dto.notes || null, ownerId: dto.ownerId || null,
+      }, include: caseInclude,
+    });
+  }
+
+  async addProgram(caseId: string, dto: AddCaseProgramDto) {
+    await this.ensureCase(caseId);
+    const research = await this.prisma.researchEntry.findUnique({ where: { id: dto.researchEntryId }, select: { id: true, status: true } });
+    if (!research || research.status === ResearchStatus.ARCHIVED) throw new BadRequestException("Choose an active research record.");
+    try {
+      return await this.prisma.caseProgram.create({
+        data: { studentCaseId: caseId, researchEntryId: research.id, applicationDeadline: this.toDate(dto.applicationDeadline), notes: dto.notes || null },
+        include: programInclude,
+      });
+    } catch (error) {
+      if (isPrismaCode(error, "P2002")) throw new ConflictException("This program is already attached to the case.");
+      throw error;
+    }
+  }
+
+  async updateProgram(caseId: string, programId: string, dto: UpdateCaseProgramDto) {
+    const current = await this.prisma.caseProgram.findFirst({ where: { id: programId, studentCaseId: caseId }, select: { id: true } });
+    if (!current) throw new NotFoundException("Case program not found.");
+    return this.prisma.caseProgram.update({ where: { id: programId }, data: {
+      ...(dto.status !== undefined ? { status: dto.status } : {}),
+      ...(dto.applicationDeadline !== undefined ? { applicationDeadline: this.toDate(dto.applicationDeadline) } : {}),
+      ...(dto.submittedAt !== undefined ? { submittedAt: this.toDate(dto.submittedAt) } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes || null } : {}),
+    }, include: programInclude });
+  }
+
+  async removeProgram(caseId: string, programId: string): Promise<void> {
+    const result = await this.prisma.caseProgram.deleteMany({ where: { id: programId, studentCaseId: caseId } });
+    if (!result.count) throw new NotFoundException("Case program not found.");
+  }
+
+  private async ensureCase(id: string) {
+    const found = await this.prisma.studentCase.findUnique({ where: { id }, select: { id: true } });
+    if (!found) throw new NotFoundException("Student case not found.");
+  }
+
+  private async ensureActiveOwner(id: string) {
+    const member = await this.prisma.userProfile.findFirst({ where: { id, isActive: true }, select: { id: true } });
+    if (!member) throw new BadRequestException("Case owner must be an active team member.");
+  }
+
+  private toDate(value?: string | null) { return value ? new Date(`${value.slice(0, 10)}T00:00:00.000Z`) : null; }
+}
+
+function isPrismaCode(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+}

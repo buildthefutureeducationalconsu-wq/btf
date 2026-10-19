@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, BookOpen, ChevronDown, CircleHelp, FolderKanban, Home, LogOut, Menu, MessageSquare, Search, Settings, Users, X, BookMarked } from "lucide-react";
+import { Activity, Bell, BookOpen, BriefcaseBusiness, ChevronDown, CircleHelp, FolderKanban, Home, LogOut, Menu, MessageSquare, Search, Settings, Users, X, BookMarked } from "lucide-react";
 import { BtfLogo } from "../components/BtfLogo.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
 import { requestApi } from "../lib/api.js";
@@ -74,6 +74,7 @@ export function ConnectLayout() {
           </NavLink>
           {user.role === "ADMIN" && <NavLink to="/admin/projects" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/projects") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><FolderKanban size={17} /> Projects</NavLink>}
           <NavLink to="/admin/research" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/research") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookMarked size={17} /> Research</NavLink>
+          <NavLink to="/admin/cases" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/cases") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BriefcaseBusiness size={17} /> Cases</NavLink>
           <NavLink to="/admin/tasks" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/tasks") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookOpen size={17} /> Tasks</NavLink>
           {user.role === "ADMIN" && <NavLink to="/admin/team" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/team") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Users size={17} /> Team</NavLink>}
           {otherNavigation.slice(3).map(({ label, icon: Icon }) => (

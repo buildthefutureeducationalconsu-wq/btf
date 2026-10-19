@@ -11,6 +11,7 @@ import { TeamPage } from "./workspace/TeamPage.js";
 import { TasksPage } from "./workspace/TasksPage.js";
 import { ProjectDetailPage, ProjectsPage } from "./workspace/ProjectsPage.js";
 import { ResearchPage } from "./workspace/ResearchPage.js";
+import { StudentCaseDetailPage, StudentCasesPage } from "./workspace/StudentCasesPage.js";
 
 function Welcome() {
   return (
@@ -43,6 +44,8 @@ export default function App() {
       <Route path="/admin/projects/:projectId" element={<ConnectLayout />}><Route index element={<ProjectDetailPage />} /></Route>
       <Route path="/admin/team" element={<ConnectLayout />}><Route index element={<TeamPage />} /></Route>
       <Route path="/admin/research" element={<ConnectLayout />}><Route index element={<ResearchPage />} /></Route>
+      <Route path="/admin/cases" element={<ConnectLayout />}><Route index element={<StudentCasesPage />} /></Route>
+      <Route path="/admin/cases/:caseId" element={<ConnectLayout />}><Route index element={<StudentCaseDetailPage />} /></Route>
       <Route path="/admin/staff" element={<Navigate to="/admin/connect/staff" replace />} />
       <Route path="/admin" element={<Navigate to="/admin/connect/overview" replace />} />
       <Route path="/" element={<Welcome />} />
