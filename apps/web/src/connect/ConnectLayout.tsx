@@ -70,7 +70,7 @@ export function ConnectLayout() {
             </button>
           ))}
           <NavLink to="/admin/connect/overview" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/connect") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}>
-            <Users size={17} /> Connect <span className="ml-auto size-1.5 rounded-full bg-[#f0a000]" />
+            <Users size={17} /> Connect 
           </NavLink>
           {user.role === "ADMIN" && <NavLink to="/admin/projects" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/projects") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><FolderKanban size={17} /> Projects</NavLink>}
           <NavLink to="/admin/research" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/research") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookMarked size={17} /> Research</NavLink>
