@@ -3,7 +3,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
 import type { AdminRequest } from "../auth/auth.types.js";
-import { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
+import { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, CreateTaskTimeEntryDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
 import { TasksService } from "./tasks.service.js";
 import { taskAttachmentStorage } from "./tasks.storage.js";
 
@@ -115,5 +115,28 @@ export class TasksController {
   @Patch(":id/status")
   updateStatus(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: UpdateTaskStatusDto) {
     return this.tasksService.updateStatus(request.adminIdentity!, id, dto);
+  }
+
+  @Get(":id/time-entries")
+  listTimeEntries(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.tasksService.listTimeEntries(request.adminIdentity!, id);
+  }
+
+  @Post(":id/time-entries")
+  createTimeEntry(
+    @Req() request: AdminRequest,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() dto: CreateTaskTimeEntryDto,
+  ) {
+    return this.tasksService.createTimeEntry(request.adminIdentity!, id, dto);
+  }
+
+  @Delete(":id/time-entries/:entryId")
+  deleteTimeEntry(
+    @Req() request: AdminRequest,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("entryId", new ParseUUIDPipe()) entryId: string,
+  ) {
+    return this.tasksService.deleteTimeEntry(request.adminIdentity!, id, entryId);
   }
 }

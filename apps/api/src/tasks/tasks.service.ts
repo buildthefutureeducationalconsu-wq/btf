@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { OrganizationType, ProjectStatus, ServiceType, TaskPriority, TaskStatus, UserRole, Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
-import type { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
+import type { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, CreateTaskTimeEntryDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
 import { TASK_UPLOADS_DIR } from "./tasks.storage.js";
 
 @Injectable()
@@ -37,6 +37,7 @@ export class TasksService {
       subtasks: { orderBy: { position: "asc" } },
       attachments: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { id: true, displayName: true } } } },
       activities: { orderBy: { createdAt: "desc" }, include: { actor: { select: { id: true, displayName: true } } } },
+      timeEntries: { orderBy: { createdAt: "desc" }, include: { user: { select: { id: true, displayName: true } } } },
     } });
   }
 
@@ -223,6 +224,61 @@ export class TasksService {
     } catch (err) {
       console.error("Failed to record task activity:", err);
     }
+  }
+
+  async createTimeEntry(identity: AdminIdentity, taskId: string, dto: CreateTaskTimeEntryDto) {
+    await this.ensureTaskAccess(identity, taskId);
+    if (dto.durationMinutes <= 0) {
+      throw new BadRequestException("Duration must be at least 1 minute.");
+    }
+    const entry = await this.prisma.taskTimeEntry.create({
+      data: {
+        taskId,
+        userId: identity.id,
+        durationMinutes: dto.durationMinutes,
+        description: dto.description || null,
+        startedAt: dto.startedAt ? new Date(dto.startedAt) : null,
+        endedAt: dto.endedAt ? new Date(dto.endedAt) : null,
+      },
+      include: {
+        user: { select: { id: true, displayName: true } },
+      },
+    });
+
+    const hours = Math.floor(dto.durationMinutes / 60);
+    const mins = dto.durationMinutes % 60;
+    const durStr = hours > 0 ? (mins > 0 ? `${hours}h ${mins}m` : `${hours}h`) : `${mins}m`;
+    const descStr = dto.description ? `: "${dto.description}"` : "";
+    await this.recordActivity(taskId, identity.id, "TIME_LOGGED", `Logged ${durStr} of tracked time${descStr}`, {
+      durationMinutes: dto.durationMinutes,
+    });
+
+    return entry;
+  }
+
+  async listTimeEntries(identity: AdminIdentity, taskId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    return this.prisma.taskTimeEntry.findMany({
+      where: { taskId },
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: { select: { id: true, displayName: true } },
+      },
+    });
+  }
+
+  async deleteTimeEntry(identity: AdminIdentity, taskId: string, entryId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    const entry = await this.prisma.taskTimeEntry.findFirst({
+      where: { id: entryId, taskId },
+    });
+    if (!entry) throw new NotFoundException("Time entry not found.");
+    if (identity.role !== UserRole.ADMIN && entry.userId !== identity.id) {
+      throw new ForbiddenException("You can only delete your own time entries.");
+    }
+    await this.prisma.taskTimeEntry.delete({ where: { id: entryId } });
+    await this.recordActivity(taskId, identity.id, "TIME_DELETED", `Removed time log of ${entry.durationMinutes}m`);
+    return { ok: true };
   }
 
   private async ensureTaskAccess(identity: AdminIdentity, taskId: string) {

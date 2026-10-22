@@ -80,3 +80,22 @@ export class UpdateTaskSubtaskDto {
   @IsOptional() @IsInt()
   position?: number;
 }
+
+export class CreateTaskTimeEntryDto {
+  @IsInt()
+  durationMinutes!: number;
+
+  @IsOptional()
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @IsString()
+  @MaxLength(280)
+  description?: string;
+
+  @IsOptional()
+  @IsDateString()
+  startedAt?: string;
+
+  @IsOptional()
+  @IsDateString()
+  endedAt?: string;
+}

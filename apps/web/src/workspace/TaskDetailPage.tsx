@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
   AlertCircle,
@@ -8,6 +8,7 @@ import {
   Check,
   CheckSquare,
   Circle,
+  Clock,
   Download,
   FileArchive,
   FileImage,
@@ -17,8 +18,10 @@ import {
   Loader2,
   MessageSquare,
   Paperclip,
+  Play,
   Plus,
   Search,
+  Square,
   Trash2,
   Upload,
   X,
@@ -47,6 +50,15 @@ type Activity = {
   createdAt: string;
   actor: { id: string; displayName: string };
 };
+type TimeEntry = {
+  id: string;
+  durationMinutes: number;
+  description: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  user: { id: string; displayName: string };
+};
 type Task = {
   id: string;
   title: string;
@@ -64,6 +76,7 @@ type Task = {
   comments: Comment[];
   attachments: Attachment[];
   activities: Activity[];
+  timeEntries: TimeEntry[];
 };
 
 const stages: Array<[Status, string]> = [
@@ -123,6 +136,24 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatMinutes(totalMinutes: number): string {
+  if (!totalMinutes || totalMinutes <= 0) return "0m";
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h`;
+  return `${mins}m`;
+}
+
+function formatTimerSeconds(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (h > 0) return `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return `${pad(m)}:${pad(s)}`;
+}
+
 function formatTimestamp(isoString: string): string {
   const d = new Date(isoString);
   const now = new Date();
@@ -161,6 +192,7 @@ function getActivityIcon(action: string) {
   if (action === "DEADLINE_CHANGED") return <CalendarDays size={12} className="text-sky-600" />;
   if (action.startsWith("ATTACHMENT")) return <Paperclip size={12} className="text-emerald-600" />;
   if (action.startsWith("SUBTASK")) return <CheckSquare size={12} className="text-blue-600" />;
+  if (action.startsWith("TIME")) return <Clock size={12} className="text-teal-600" />;
   if (action === "TASK_CREATED") return <Plus size={12} className="text-[#6722a2]" />;
   return <History size={12} className="text-slate-400" />;
 }
@@ -181,6 +213,66 @@ export function TaskDetailPage() {
   const [activeTab, setActiveTab] = useState<"COMMENTS" | "UPDATES">("COMMENTS");
   const [feedSearch, setFeedSearch] = useState("");
 
+  // Live Timer & Time Tracking Dialog
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerStartMs, setTimerStartMs] = useState<number | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [showTimeDialog, setShowTimeDialog] = useState(false);
+  const [prefilledMinutes, setPrefilledMinutes] = useState<number | null>(null);
+
+  const timerKey = `btf_active_timer_${taskId}`;
+
+  // Check running timer on mount or task change
+  useEffect(() => {
+    const saved = localStorage.getItem(timerKey);
+    if (saved) {
+      const startMs = Number(saved);
+      if (!Number.isNaN(startMs) && startMs > 0) {
+        setTimerStartMs(startMs);
+        setTimerRunning(true);
+        setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+      }
+    } else {
+      setTimerRunning(false);
+      setTimerStartMs(null);
+      setElapsedSeconds(0);
+    }
+  }, [timerKey]);
+
+  // Interval timer tick
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    if (timerRunning && timerStartMs) {
+      interval = setInterval(() => {
+        setElapsedSeconds(Math.max(0, Math.floor((Date.now() - timerStartMs) / 1000)));
+      }, 1000);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [timerRunning, timerStartMs]);
+
+  const toggleTimer = () => {
+    if (timerRunning) {
+      // Stop timer and open log dialog
+      const finalSec = elapsedSeconds;
+      const mins = Math.max(1, Math.round(finalSec / 60));
+      localStorage.removeItem(timerKey);
+      setTimerRunning(false);
+      setTimerStartMs(null);
+      setElapsedSeconds(0);
+      setPrefilledMinutes(mins);
+      setShowTimeDialog(true);
+    } else {
+      // Start timer
+      const now = Date.now();
+      localStorage.setItem(timerKey, String(now));
+      setTimerStartMs(now);
+      setTimerRunning(true);
+      setElapsedSeconds(0);
+    }
+  };
+
   const load = useCallback(async () => {
     setError("");
     try {
@@ -189,6 +281,7 @@ export function TaskDetailPage() {
         ...result,
         attachments: result.attachments ?? [],
         activities: result.activities ?? [],
+        timeEntries: result.timeEntries ?? [],
       });
       setDescription(result.description ?? "");
     } catch (reason) {
@@ -342,6 +435,35 @@ export function TaskDetailPage() {
     }
   }
 
+  async function logTime(durationMinutes: number, description?: string) {
+    if (!task) return;
+    setSaving(true);
+    try {
+      await requestApi(`/tasks/${task.id}/time-entries`, {
+        method: "POST",
+        body: JSON.stringify({ durationMinutes, description: description || undefined }),
+      });
+      setShowTimeDialog(false);
+      setPrefilledMinutes(null);
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not log time.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteTimeEntry(entryId: string) {
+    if (!task) return;
+    if (!window.confirm("Delete this time entry?")) return;
+    try {
+      await requestApi(`/tasks/${task.id}/time-entries/${entryId}`, { method: "DELETE" });
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not delete time entry.");
+    }
+  }
+
   if (loading) return <div className="grid min-h-64 place-items-center text-sm text-slate-500">Loading task…</div>;
   if (!task) {
     return (
@@ -357,6 +479,7 @@ export function TaskDetailPage() {
   }
 
   const completed = task.subtasks.filter((item) => item.completed).length;
+  const totalTrackedMinutes = (task.timeEntries || []).reduce((sum, e) => sum + e.durationMinutes, 0);
 
   const filteredComments = (task.comments || []).filter((entry) => {
     if (!feedSearch.trim()) return true;
@@ -417,7 +540,10 @@ export function TaskDetailPage() {
             </button>
           </div>
           {error && <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-          <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+
+          {/* Stat Cards Row: 5 Cards Matching Reference Mockup */}
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {/* 1. Status */}
             <Metric label="Status">
               <Select value={task.status} onValueChange={(value) => void save({ status: value as Status })}>
                 <SelectTrigger className="h-8 border-0 bg-transparent px-0 py-0 text-sm font-semibold shadow-none">
@@ -432,6 +558,8 @@ export function TaskDetailPage() {
                 </SelectContent>
               </Select>
             </Metric>
+
+            {/* 2. Deadline */}
             <Metric label="Deadline">
               <input
                 type="date"
@@ -441,6 +569,57 @@ export function TaskDetailPage() {
                 className="w-full bg-transparent text-sm font-semibold outline-none"
               />
             </Metric>
+
+            {/* 3. Tracked Time (Directly from Mockup) */}
+            <Metric label="Tracked time">
+              <div className="flex h-8 items-center justify-between gap-1">
+                {timerRunning ? (
+                  <span className="font-mono text-sm font-bold text-[#6722a2] animate-pulse" title="Timer is actively recording">
+                    {formatTimerSeconds(elapsedSeconds)}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrefilledMinutes(null);
+                      setShowTimeDialog(true);
+                    }}
+                    className="truncate text-left text-sm font-semibold text-slate-800 hover:text-[#6722a2] hover:underline"
+                    title="View logged time entries"
+                  >
+                    {formatMinutes(totalTrackedMinutes)}
+                  </button>
+                )}
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={toggleTimer}
+                    title={timerRunning ? "Stop timer & save log" : "Start live timer"}
+                    className={`grid size-7 place-items-center rounded-lg border transition ${
+                      timerRunning
+                        ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                        : "border-slate-200 bg-slate-50 text-slate-600 hover:border-violet-300 hover:bg-violet-50 hover:text-[#6722a2]"
+                    }`}
+                  >
+                    {timerRunning ? <Square size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrefilledMinutes(null);
+                      setShowTimeDialog(true);
+                    }}
+                    title="Log time manually or view logs"
+                    className="grid size-7 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-400 transition hover:border-violet-300 hover:text-[#6722a2]"
+                  >
+                    <Plus size={13} />
+                  </button>
+                </div>
+              </div>
+            </Metric>
+
+            {/* 4. Priority */}
             <Metric label="Priority">
               <Select value={task.priority} onValueChange={(value) => void save({ priority: value as Priority })}>
                 <SelectTrigger className="h-8 border-0 bg-transparent px-0 py-0 text-sm font-semibold shadow-none">
@@ -455,6 +634,8 @@ export function TaskDetailPage() {
                 </SelectContent>
               </Select>
             </Metric>
+
+            {/* 5. Assigned to */}
             <Metric label="Assigned to">
               {task.assignees.length ? (
                 <div className="flex h-8 min-w-0 items-center gap-2">
@@ -891,6 +1072,23 @@ export function TaskDetailPage() {
           Open project
         </Link>
       </footer>
+
+      {/* Time Tracking Modal Dialog */}
+      {showTimeDialog && (
+        <TimeTrackingDialog
+          task={task}
+          prefilledMinutes={prefilledMinutes}
+          currentUserId={user?.id}
+          isAdmin={user?.role === "ADMIN"}
+          onClose={() => {
+            setShowTimeDialog(false);
+            setPrefilledMinutes(null);
+          }}
+          onSave={logTime}
+          onDelete={deleteTimeEntry}
+          saving={saving}
+        />
+      )}
     </main>
   );
 }
@@ -909,6 +1107,246 @@ function Info({ label, value }: { label: string; value: string }) {
     <div>
       <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</dt>
       <dd className="mt-1 truncate text-sm font-medium text-slate-700">{value}</dd>
+    </div>
+  );
+}
+
+function TimeTrackingDialog({
+  task,
+  prefilledMinutes,
+  currentUserId,
+  isAdmin,
+  onClose,
+  onSave,
+  onDelete,
+  saving,
+}: {
+  task: Task;
+  prefilledMinutes: number | null;
+  currentUserId?: string;
+  isAdmin: boolean;
+  onClose: () => void;
+  onSave: (durationMinutes: number, description?: string) => Promise<void>;
+  onDelete: (entryId: string) => Promise<void>;
+  saving: boolean;
+}) {
+  const [tab, setTab] = useState<"LOG" | "HISTORY">(prefilledMinutes ? "LOG" : "LOG");
+  const [hours, setHours] = useState<number>(prefilledMinutes ? Math.floor(prefilledMinutes / 60) : 0);
+  const [minutes, setMinutes] = useState<number>(prefilledMinutes ? prefilledMinutes % 60 : 30);
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState("");
+
+  const totalMinutes = hours * 60 + minutes;
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (totalMinutes <= 0) {
+      setError("Please specify at least 1 minute of work.");
+      return;
+    }
+    setError("");
+    await onSave(totalMinutes, description.trim());
+  }
+
+  // Member breakdown calculation
+  const memberBreakdown = useMemo(() => {
+    const map = new Map<string, { name: string; minutes: number }>();
+    for (const entry of task.timeEntries || []) {
+      const prev = map.get(entry.user.id) || { name: entry.user.displayName, minutes: 0 };
+      map.set(entry.user.id, { name: prev.name, minutes: prev.minutes + entry.durationMinutes });
+    }
+    return Array.from(map.values()).sort((a, b) => b.minutes - a.minutes);
+  }, [task.timeEntries]);
+
+  const totalAllMinutes = (task.timeEntries || []).reduce((sum, e) => sum + e.durationMinutes, 0);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="time-dialog-title"
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      >
+        <header className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+          <div>
+            <h2 id="time-dialog-title" className="text-lg font-bold text-slate-900">
+              Tracked Time
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Total {formatMinutes(totalAllMinutes)} spent on this task
+            </p>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+            <X size={18} />
+          </button>
+        </header>
+
+        {/* Tab switch inside dialog */}
+        <div className="flex border-b border-slate-100 bg-[#faf8f5] px-5 pt-2">
+          <button
+            type="button"
+            onClick={() => setTab("LOG")}
+            className={`pb-2 text-xs font-bold transition ${
+              tab === "LOG" ? "border-b-2 border-[#6722a2] text-[#6722a2]" : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Log Time
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("HISTORY")}
+            className={`ml-5 pb-2 text-xs font-bold transition ${
+              tab === "HISTORY" ? "border-b-2 border-[#6722a2] text-[#6722a2]" : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Time Logs ({task.timeEntries?.length || 0})
+          </button>
+        </div>
+
+        {tab === "LOG" ? (
+          <form onSubmit={(e) => void handleSubmit(e)} className="min-h-0 space-y-4 overflow-y-auto p-5">
+            {error && <p role="alert" className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">{error}</p>}
+
+            {prefilledMinutes && (
+              <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-3 text-xs text-violet-900">
+                <span className="font-bold">Timer stopped:</span> {formatMinutes(prefilledMinutes)} captured. Adjust below or add an optional note.
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Duration spent
+              </label>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400">Hours</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={hours}
+                    onChange={(e) => setHours(Math.max(0, parseInt(e.target.value) || 0))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold outline-none focus:border-violet-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400">Minutes</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    value={minutes}
+                    onChange={(e) => setMinutes(Math.max(0, Math.min(59, parseInt(e.target.value) || 0)))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold outline-none focus:border-violet-400"
+                  />
+                </div>
+              </div>
+              <p className="mt-2 text-xs font-medium text-[#6722a2]">
+                Total: {formatMinutes(totalMinutes)}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                What did you work on? <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={280}
+                rows={3}
+                placeholder="e.g. Conducted visa interview prep, verified sponsor bank letters..."
+                className="mt-1.5 w-full resize-none rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-violet-400"
+              />
+            </div>
+
+            <footer className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={saving || totalMinutes <= 0}
+                className="rounded-xl bg-[#6722a2] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#581c87] disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Save Time Entry"}
+              </button>
+            </footer>
+          </form>
+        ) : (
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+            {/* Team Breakdown */}
+            {memberBreakdown.length > 0 && (
+              <div className="rounded-xl border border-slate-200/80 bg-[#fbf9f6] p-3.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Team Breakdown</p>
+                <div className="mt-2 space-y-1.5">
+                  {memberBreakdown.map((m) => (
+                    <div key={m.name} className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-700">{m.name}</span>
+                      <span className="font-bold text-[#6722a2]">{formatMinutes(m.minutes)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* List of individual time entries */}
+            {task.timeEntries && task.timeEntries.length > 0 ? (
+              <ul className="divide-y divide-slate-100">
+                {task.timeEntries.map((entry) => {
+                  const canDelete = isAdmin || entry.user.id === currentUserId;
+                  return (
+                    <li key={entry.id} className="flex items-start justify-between gap-3 py-3 first:pt-1">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-md bg-violet-100 px-2 py-0.5 text-xs font-bold text-[#6722a2]">
+                            {formatMinutes(entry.durationMinutes)}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-800">{entry.user.displayName}</span>
+                        </div>
+                        {entry.description && (
+                          <p className="mt-1 text-xs text-slate-600">{entry.description}</p>
+                        )}
+                        <time className="mt-0.5 block text-[10px] text-slate-400">
+                          {formatTimestamp(entry.createdAt)}
+                        </time>
+                      </div>
+
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => void onDelete(entry.id)}
+                          title="Delete time log"
+                          className="grid size-7 place-items-center rounded-lg text-slate-300 transition hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="grid min-h-36 place-items-center py-6 text-center">
+                <div>
+                  <Clock size={24} className="mx-auto text-slate-300" />
+                  <p className="mt-2 text-xs font-semibold text-slate-600">No time logged yet</p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Use the live stopwatch or log time manually to track effort.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
