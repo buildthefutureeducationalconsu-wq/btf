@@ -16,10 +16,6 @@ const tabs = [
 ];
 
 const otherNavigation = [
-  { label: "Home", icon: Home },
-  { label: "Activity", icon: Activity },
-  { label: "Tasks", icon: BookOpen },
-  { label: "Chat", icon: MessageSquare },
   { label: "Settings", icon: Settings },
 ];
 
@@ -35,7 +31,7 @@ export function ConnectLayout() {
 
   useEffect(() => {
     const adminOnlySection = showConnectTabs || location.pathname.startsWith("/admin/team") || location.pathname.startsWith("/admin/projects");
-    if (!checking && user?.role === "STAFF" && adminOnlySection) navigate("/admin/tasks", { replace: true });
+    if (!checking && user?.role === "STAFF" && adminOnlySection) navigate("/admin/home", { replace: true });
   }, [checking, location.pathname, navigate, showConnectTabs, user?.role]);
 
   async function signOut() {
@@ -67,11 +63,7 @@ export function ConnectLayout() {
         </div>
         {!sidebarCollapsed && <p className="mb-2 mt-9 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Workspace</p>}
         <nav aria-label="Main navigation" className={`space-y-1 rounded-md ${sidebarCollapsed ? "md:[&_a]:justify-center md:[&_a]:px-0 md:[&_a]:text-[0px] md:[&_button]:justify-center md:[&_button]:px-0 md:[&_button]:text-[0px]" : ""}`}>
-          {otherNavigation.slice(0, 1).map(({ label, icon: Icon }) => (
-            <button key={label} type="button" disabled className="flex min-h-10 w-full cursor-not-allowed items-center gap-3 rounded-xl px-3 text-left text-sm text-white/45" title={`${label} is not available yet`}>
-              <Icon size={17} /> {label}
-            </button>
-          ))}
+          <NavLink to="/admin/home" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/home") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Home size={17} /> Home</NavLink>
           <NavLink to="/admin/activity" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/activity") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Activity size={17} /> Activity</NavLink>
           <NavLink to="/admin/connect/overview" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/connect") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}>
             <Users size={17} /> Connect 
@@ -80,8 +72,9 @@ export function ConnectLayout() {
           <NavLink to="/admin/research" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/research") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookMarked size={17} /> Research</NavLink>
           <NavLink to="/admin/cases" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/cases") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BriefcaseBusiness size={17} /> Cases</NavLink>
           <NavLink to="/admin/tasks" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/tasks") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookOpen size={17} /> Tasks</NavLink>
+          <NavLink to="/admin/chat" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/chat") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><MessageSquare size={17} /> Chat</NavLink>
           {user.role === "ADMIN" && <NavLink to="/admin/team" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/team") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Users size={17} /> Team</NavLink>}
-          {otherNavigation.slice(3).map(({ label, icon: Icon }) => (
+          {otherNavigation.map(({ label, icon: Icon }) => (
             <button key={label} type="button" disabled className="flex min-h-10 w-full cursor-not-allowed items-center gap-3 rounded-xl px-3 text-left text-sm text-white/45" title={`${label} is not available yet`}>
               <Icon size={17} /> {label}
             </button>

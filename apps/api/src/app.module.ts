@@ -8,8 +8,10 @@ import { TasksModule } from "./tasks/tasks.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
 import { ResearchModule } from "./research/research.module.js";
 import { CasesModule } from "./cases/cases.module.js";
+import { ChatModule } from "./chat/chat.module.js";
+import { HomeModule } from "./home/home.module.js";
 
 @Module({
-  imports: [PrismaModule, HealthModule, AuthModule, ConnectModule, MailModule, TasksModule, ProjectsModule, ResearchModule, CasesModule],
+  imports: [PrismaModule, HealthModule, AuthModule, ConnectModule, MailModule, TasksModule, ProjectsModule, ResearchModule, CasesModule, ChatModule, HomeModule],
 })
 export class AppModule {}
