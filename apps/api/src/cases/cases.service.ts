@@ -17,6 +17,11 @@ const caseInclude = {
   _count: { select: { programs: true, tasks: true } },
 } satisfies Prisma.StudentCaseInclude;
 
+const caseListInclude = {
+  ...caseInclude,
+  tasks: { select: { id: true, title: true, status: true, priority: true } },
+} satisfies Prisma.StudentCaseInclude;
+
 @Injectable()
 export class CasesService {
   constructor(private readonly prisma: PrismaService, private readonly tasksService: TasksService) {}
@@ -35,7 +40,7 @@ export class CasesService {
           { targetIntake: { contains: query, mode: "insensitive" } },
         ] } : {}),
       },
-      orderBy: [{ updatedAt: "desc" }], include: caseInclude,
+      orderBy: [{ updatedAt: "desc" }], include: caseListInclude,
     });
   }
 

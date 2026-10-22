@@ -22,9 +22,207 @@ export class TasksService {
         createdBy: { select: { id: true, displayName: true } },
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
         subtasks: { orderBy: { position: "asc" } },
+        timeEntries: {
+          orderBy: { createdAt: "desc" },
+          include: { user: { select: { id: true, displayName: true, email: true } } },
+        },
         _count: { select: { attachments: true, comments: true } },
       },
     });
+  }
+
+  async getExecutiveReport(identity: AdminIdentity) {
+    const [tasks, cases, timeEntries, projects] = await Promise.all([
+      this.prisma.task.findMany({
+        orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+        include: {
+          project: { select: { id: true, name: true } },
+          studentCase: { select: { id: true, fullName: true } },
+          createdBy: { select: { id: true, displayName: true } },
+          assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
+          subtasks: { select: { id: true, completed: true } },
+          timeEntries: {
+            select: { durationMinutes: true, createdAt: true, user: { select: { displayName: true } } },
+          },
+        },
+      }),
+      this.prisma.studentCase.findMany({
+        orderBy: [{ updatedAt: "desc" }],
+        include: {
+          owner: { select: { id: true, displayName: true, email: true } },
+          programs: { select: { id: true, status: true, researchEntry: { select: { institutionName: true, title: true } } } },
+          tasks: { select: { id: true, status: true, title: true, priority: true } },
+        },
+      }),
+      this.prisma.taskTimeEntry.findMany({
+        orderBy: { createdAt: "desc" },
+        include: {
+          user: { select: { id: true, displayName: true, email: true } },
+          task: {
+            select: {
+              id: true,
+              title: true,
+              project: { select: { name: true } },
+              studentCase: { select: { fullName: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.project.findMany({
+        select: { id: true, name: true, status: true, _count: { select: { tasks: true } } },
+      }),
+    ]);
+
+    const totalMinutesLogged = timeEntries.reduce((sum, e) => sum + e.durationMinutes, 0);
+    const completedTasks = tasks.filter((t) => t.status === "READY").length;
+    const overdueTasks = tasks.filter((t) => t.dueDate && t.status !== "READY" && t.dueDate.toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)).length;
+
+    return {
+      summary: {
+        totalCases: cases.length,
+        activeCases: cases.filter((c) => c.stage !== "CLOSED" && c.stage !== "ENROLLED").length,
+        enrolledCases: cases.filter((c) => c.stage === "ENROLLED").length,
+        totalTasks: tasks.length,
+        completedTasks,
+        completionRate: tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0,
+        overdueTasks,
+        totalMinutesLogged,
+        totalHoursLogged: Math.round((totalMinutesLogged / 60) * 10) / 10,
+        totalProjects: projects.length,
+      },
+      cases,
+      tasks,
+      timeEntries,
+      projects,
+    };
+  }
+
+  async getNotificationsFeed(identity: AdminIdentity) {
+    const now = new Date();
+    const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [overdueAndUpcomingTasks, recentActivities, recentCases] = await Promise.all([
+      this.prisma.task.findMany({
+        where: {
+          dueDate: { lte: in24Hours },
+          status: { not: TaskStatus.READY },
+          ...(identity.role === UserRole.STAFF
+            ? { assignees: { some: { userId: identity.id } } }
+            : {}),
+        },
+        orderBy: { dueDate: "asc" },
+        take: 15,
+        include: {
+          project: { select: { id: true, name: true } },
+          studentCase: { select: { id: true, fullName: true } },
+        },
+      }),
+
+      this.prisma.taskActivity.findMany({
+        where: {
+          createdAt: { gte: sevenDaysAgo },
+          actorId: { not: identity.id },
+          ...(identity.role === UserRole.STAFF
+            ? {
+                task: {
+                  OR: [
+                    { assignees: { some: { userId: identity.id } } },
+                    { createdById: identity.id },
+                  ],
+                },
+              }
+            : {}),
+        },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        include: {
+          actor: { select: { id: true, displayName: true } },
+          task: { select: { id: true, title: true, project: { select: { name: true } } } },
+        },
+      }),
+
+      this.prisma.studentCase.findMany({
+        where: {
+          updatedAt: { gte: sevenDaysAgo },
+          ...(identity.role === UserRole.STAFF
+            ? {
+                OR: [
+                  { ownerId: identity.id },
+                  { tasks: { some: { assignees: { some: { userId: identity.id } } } } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: { updatedAt: "desc" },
+        take: 10,
+        include: {
+          owner: { select: { displayName: true } },
+        },
+      }),
+    ]);
+
+    const notifications: Array<{
+      id: string;
+      type: "DEADLINE_OVERDUE" | "DEADLINE_WARNING" | "TASK_ACTIVITY" | "CASE_UPDATE";
+      title: string;
+      message: string;
+      link: string;
+      urgency: "HIGH" | "NORMAL" | "LOW";
+      createdAt: string;
+    }> = [];
+
+    for (const task of overdueAndUpcomingTasks) {
+      if (!task.dueDate) continue;
+      const isOverdue = task.dueDate.toISOString().slice(0, 10) < now.toISOString().slice(0, 10);
+      if (isOverdue) {
+        notifications.push({
+          id: `overdue-${task.id}`,
+          type: "DEADLINE_OVERDUE",
+          title: `Overdue: ${task.title}`,
+          message: `Due on ${task.dueDate.toISOString().slice(0, 10)} (${task.project.name})`,
+          link: `/admin/tasks/${task.id}`,
+          urgency: "HIGH",
+          createdAt: task.dueDate.toISOString(),
+        });
+      } else {
+        notifications.push({
+          id: `upcoming-${task.id}`,
+          type: "DEADLINE_WARNING",
+          title: `Due within 24h: ${task.title}`,
+          message: `Due on ${task.dueDate.toISOString().slice(0, 10)} (${task.project.name})`,
+          link: `/admin/tasks/${task.id}`,
+          urgency: "HIGH",
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    for (const act of recentActivities) {
+      notifications.push({
+        id: `activity-${act.id}`,
+        type: "TASK_ACTIVITY",
+        title: `${act.actor.displayName} ${act.action.replace(/_/g, " ").toLowerCase()}`,
+        message: `${act.details} on "${act.task.title}"`,
+        link: `/admin/tasks/${act.task.id}`,
+        urgency: "NORMAL",
+        createdAt: act.createdAt.toISOString(),
+      });
+    }
+
+    for (const sc of recentCases) {
+      notifications.push({
+        id: `case-${sc.id}-${sc.updatedAt.getTime()}`,
+        type: "CASE_UPDATE",
+        title: `Case updated: ${sc.fullName}`,
+        message: `Stage: ${sc.stage} · Advisor: ${sc.owner?.displayName || "Unassigned"}`,
+        link: `/admin/cases/${sc.id}`,
+        urgency: "NORMAL",
+        createdAt: sc.updatedAt.toISOString(),
+      });
+    }
+
+    return notifications.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30);
   }
 
   async getTask(identity: AdminIdentity, id: string) {

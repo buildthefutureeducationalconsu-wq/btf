@@ -8,10 +8,12 @@ import {
   Check,
   CheckSquare,
   ExternalLink,
+  FileSpreadsheet,
   GraduationCap,
   ListTodo,
   Paperclip,
   Plus,
+  Printer,
   Search,
   Sparkles,
   UserRound,
@@ -20,6 +22,7 @@ import {
 } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
+import { ReportExportModal } from "./ReportExportModal.js";
 
 type ServiceType =
   | "EDUCATIONAL_CONSULTANCY"
@@ -314,6 +317,7 @@ export function StudentCasesPage() {
   const [serviceFilter, setServiceFilter] = useState("ALL");
   const [stageFilter, setStageFilter] = useState("ALL");
   const [showCreate, setShowCreate] = useState(false);
+  const [showReports, setShowReports] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -354,12 +358,21 @@ export function StudentCasesPage() {
             Coordinate student support from first enquiry to application outcome, with researched programs and follow-up tasks linked to each case.
           </p>
         </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"
-        >
-          <Plus size={17} /> New case
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowReports(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm"
+          >
+            <FileSpreadsheet size={16} className="text-emerald-600" /> Reports & Export
+          </button>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f1a000] px-4 text-sm font-bold text-slate-950 hover:bg-[#e59300]"
+          >
+            <Plus size={17} /> New case
+          </button>
+        </div>
       </header>
       {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -508,6 +521,7 @@ export function StudentCasesPage() {
           }}
         />
       )}
+      {showReports && <ReportExportModal initialTab="CASES" onClose={() => setShowReports(false)} />}
     </section>
   );
 }
@@ -676,6 +690,14 @@ export function StudentCaseDetailPage() {
               <option key={stage} value={stage}>{stageLabels[stage]}</option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition"
+            title="Print or export student case dossier to PDF"
+          >
+            <Printer size={15} /> Print / Save PDF
+          </button>
           <button onClick={() => setEditing(true)} className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold shadow-sm hover:bg-slate-50">
             Edit details
           </button>

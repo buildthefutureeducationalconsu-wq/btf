@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Activity, Bell, BookOpen, BriefcaseBusiness, ChevronDown, CircleHelp, FolderKanban, Home, LogOut, Menu, MessageSquare, Search, Settings, Users, X, BookMarked, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Activity, BookOpen, BriefcaseBusiness, ChevronDown, CircleHelp, FolderKanban, Home, LogOut, Menu, MessageSquare, Search, Settings, Users, X, BookMarked, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { BtfLogo } from "../components/BtfLogo.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
 import { requestApi } from "../lib/api.js";
+import { NotificationCenter } from "./NotificationCenter.js";
 
 const tabs = [
   { label: "Overview", to: "/admin/connect/overview" },
@@ -111,7 +112,7 @@ export function ConnectLayout() {
           </form>}
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
             <span className="hidden items-center gap-2 rounded-full border border-[#eeeae6] bg-white px-3 py-1.5 text-xs text-slate-600 sm:inline-flex"><span className="size-2 rounded-full bg-emerald-500" /> Workspace session active</span>
-            <button className="rounded-full p-2 text-slate-500 hover:bg-black/5" aria-label="Notifications (coming soon)" title="Notifications coming soon" disabled><Bell size={18} /></button>
+            <NotificationCenter />
             <a className="rounded-full p-2 text-slate-500 hover:bg-black/5" href="https://www.btfeducationalconsult.com/" target="_blank" rel="noreferrer" aria-label="BTF website and support"><CircleHelp size={18} /></a>
             <div className="relative">
               <button className="flex items-center gap-1 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6722a2]" aria-label="Open account menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>

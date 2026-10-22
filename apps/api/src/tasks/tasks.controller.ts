@@ -22,6 +22,16 @@ export class TasksController {
     return this.tasksService.listAssignableMembers();
   }
 
+  @Get("reports/executive")
+  getExecutiveReport(@Req() request: AdminRequest) {
+    return this.tasksService.getExecutiveReport(request.adminIdentity!);
+  }
+
+  @Get("notifications/feed")
+  getNotificationsFeed(@Req() request: AdminRequest) {
+    return this.tasksService.getNotificationsFeed(request.adminIdentity!);
+  }
+
   @Get(":id")
   getTask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
     return this.tasksService.getTask(request.adminIdentity!, id);

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Activity as ActivityIcon, ArrowUpRight, CalendarDays, Paperclip, Plus, Search, UserRound } from "lucide-react";
+import { Activity as ActivityIcon, ArrowUpRight, CalendarDays, FileSpreadsheet, Paperclip, Plus, Search, UserRound } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
 import { CreateTaskDialog } from "./CreateTaskDialog.js";
+import { ReportExportModal } from "./ReportExportModal.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.js";
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "REVIEW" | "READY";
@@ -46,6 +47,7 @@ export function ActivityPage() {
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">("ALL");
   const [workingId, setWorkingId] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [showReports, setShowReports] = useState(false);
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
 
   const load = useCallback(async () => {
@@ -79,7 +81,10 @@ export function ActivityPage() {
     <section className="-mx-4 -mt-1 min-w-0 sm:-mx-6 lg:-mx-8">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e9e4dd] bg-[#fbfaf8] px-4 py-2 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3"><h1 className="text-xl font-semibold tracking-tight text-slate-900">Activity</h1><div className="flex items-center rounded-full bg-[#eeece9] p-1" aria-label="Task view"><button type="button" onClick={() => setView("LIST")} className={`rounded-full px-3 py-1.5 text-xs ${view === "LIST" ? "bg-white font-semibold text-slate-900 shadow-sm" : "text-slate-600"}`}>List</button><button type="button" onClick={() => setView("BOARD")} className={`rounded-full px-3 py-1.5 text-xs ${view === "BOARD" ? "bg-[#211e24] font-semibold text-white shadow-sm" : "text-slate-600"}`}>Board</button></div></div>
-        {user?.role === "ADMIN" && <button type="button" onClick={() => setShowCreate(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#f58220] px-4 text-sm font-semibold text-white hover:bg-[#e87515]"><Plus size={16} /> Add task</button>}
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setShowReports(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm"><FileSpreadsheet size={16} className="text-emerald-600" /> Reports & Export</button>
+          {user?.role === "ADMIN" && <button type="button" onClick={() => setShowCreate(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#f58220] px-4 text-sm font-semibold text-white hover:bg-[#e87515]"><Plus size={16} /> Add task</button>}
+        </div>
       </header>
       <div className="flex flex-col gap-3 border-b border-[#e9e4dd] bg-[#fbfaf8] px-4 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-2"><label className="flex h-9 min-w-[190px] flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-400 sm:max-w-[420px]"><Search size={14} /><span className="sr-only">Search tasks</span><input className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400" placeholder="Search tasks, students, projects…" value={search} onChange={(event) => setSearch(event.target.value)} /></label><button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((current) => !current)} className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs ${mineOnly ? "border-violet-200 bg-violet-50 font-semibold text-[#6722a2]" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}><UserRound size={13} /> Me</button></div>
@@ -100,6 +105,7 @@ export function ActivityPage() {
       ) : <ul className="space-y-2 p-4">{visibleTasks.map((task) => <li key={task.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-violet-200 sm:flex-row sm:items-center sm:px-5"><button type="button" onClick={() => navigate(`/admin/tasks/${task.id}`)} className="min-w-0 flex-1 text-left"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${columns.find((column) => column.status === task.status)?.tone}`}>{statusLabels[task.status]}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${priorityTone[task.priority]}`}>{task.priority.toLowerCase()} priority</span><span className="truncate text-xs text-slate-400">{task.project.name}</span></div><h2 className="mt-1 truncate text-sm font-semibold">{task.title}</h2></button><span className={`flex items-center gap-1.5 text-xs ${isOverdue(task) ? "font-semibold text-rose-700" : "text-slate-500"}`}><CalendarDays size={14} />{formatDate(task.dueDate)}</span><button type="button" onClick={() => navigate(`/admin/tasks/${task.id}`)} className="inline-flex items-center gap-1 text-xs font-semibold text-[#6722a2]">Open <ArrowUpRight size={14} /></button></li>)}</ul>}
     </section>
     {showCreate && <CreateTaskDialog defaultProjectId="" onClose={() => setShowCreate(false)} onCreated={async () => { setShowCreate(false); await load(); }} />}
+    {showReports && <ReportExportModal initialTab="TASKS" onClose={() => setShowReports(false)} />}
   </section>;
 }
 
