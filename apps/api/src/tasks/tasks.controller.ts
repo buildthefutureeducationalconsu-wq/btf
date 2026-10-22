@@ -1,8 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import type { Response } from "express";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
 import type { AdminRequest } from "../auth/auth.types.js";
 import { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
 import { TasksService } from "./tasks.service.js";
+import { taskAttachmentStorage } from "./tasks.storage.js";
 
 @Controller("tasks")
 @UseGuards(AdminSessionGuard)
@@ -32,6 +35,51 @@ export class TasksController {
   @Post(":id/comments")
   createComment(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CreateTaskCommentDto) {
     return this.tasksService.createComment(request.adminIdentity!, id, dto);
+  }
+
+  @Get(":id/attachments")
+  listAttachments(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.tasksService.listAttachments(request.adminIdentity!, id);
+  }
+
+  @Post(":id/attachments")
+  @UseInterceptors(
+    FileInterceptor("file", {
+      storage: taskAttachmentStorage,
+      limits: { fileSize: 25 * 1024 * 1024 },
+    }),
+  )
+  uploadAttachment(
+    @Req() request: AdminRequest,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file) throw new BadRequestException("No file provided.");
+    return this.tasksService.addAttachment(request.adminIdentity!, id, file);
+  }
+
+  @Get(":id/attachments/:attachmentId/download")
+  async downloadAttachment(
+    @Req() request: AdminRequest,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("attachmentId", new ParseUUIDPipe()) attachmentId: string,
+    @Res() res: Response,
+  ) {
+    const { filePath, fileName } = await this.tasksService.getAttachmentForDownload(
+      request.adminIdentity!,
+      id,
+      attachmentId,
+    );
+    res.download(filePath, fileName);
+  }
+
+  @Delete(":id/attachments/:attachmentId")
+  deleteAttachment(
+    @Req() request: AdminRequest,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("attachmentId", new ParseUUIDPipe()) attachmentId: string,
+  ) {
+    return this.tasksService.deleteAttachment(request.adminIdentity!, id, attachmentId);
   }
 
   @Patch(":id")

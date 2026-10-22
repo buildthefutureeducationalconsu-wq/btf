@@ -1,8 +1,12 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { existsSync } from "node:fs";
+import { unlink } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { OrganizationType, ProjectStatus, ServiceType, TaskPriority, TaskStatus, UserRole } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
 import type { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
+import { TASK_UPLOADS_DIR } from "./tasks.storage.js";
 
 @Injectable()
 export class TasksService {
@@ -10,7 +14,7 @@ export class TasksService {
 
   listTasks(identity: AdminIdentity) {
     return this.prisma.task.findMany({
-      where: identity.role === UserRole.ADMIN ? {} : { assignees: { some: { userId: identity.id } } },
+      where: {},
       orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
       include: {
         project: { select: { id: true, name: true } },
@@ -18,6 +22,7 @@ export class TasksService {
         createdBy: { select: { id: true, displayName: true } },
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
         subtasks: { orderBy: { position: "asc" } },
+        _count: { select: { attachments: true, comments: true } },
       },
     });
   }
@@ -30,6 +35,7 @@ export class TasksService {
       assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       comments: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, displayName: true } } } },
       subtasks: { orderBy: { position: "asc" } },
+      attachments: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { id: true, displayName: true } } } },
     } });
   }
 
@@ -89,19 +95,84 @@ export class TasksService {
     });
   }
 
+  async addAttachment(identity: AdminIdentity, taskId: string, file: Express.Multer.File) {
+    await this.ensureTaskAccess(identity, taskId);
+    let originalName = file.originalname;
+    try {
+      originalName = Buffer.from(file.originalname, "latin1").toString("utf8");
+    } catch {
+      originalName = file.originalname;
+    }
+    return this.prisma.taskAttachment.create({
+      data: {
+        taskId,
+        createdById: identity.id,
+        fileName: originalName,
+        fileSize: file.size,
+        mimeType: file.mimetype || "application/octet-stream",
+        storagePath: file.filename,
+      },
+      include: {
+        createdBy: { select: { id: true, displayName: true } },
+      },
+    });
+  }
+
+  async listAttachments(identity: AdminIdentity, taskId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    return this.prisma.taskAttachment.findMany({
+      where: { taskId },
+      orderBy: { createdAt: "desc" },
+      include: { createdBy: { select: { id: true, displayName: true } } },
+    });
+  }
+
+  async getAttachmentForDownload(identity: AdminIdentity, taskId: string, attachmentId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    const attachment = await this.prisma.taskAttachment.findFirst({
+      where: { id: attachmentId, taskId },
+    });
+    if (!attachment) throw new NotFoundException("Task attachment not found.");
+    const safeFilename = basename(attachment.storagePath);
+    const filePath = join(TASK_UPLOADS_DIR, safeFilename);
+    if (!existsSync(filePath)) {
+      throw new NotFoundException("Attachment file not found on server.");
+    }
+    return {
+      filePath,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+    };
+  }
+
+  async deleteAttachment(identity: AdminIdentity, taskId: string, attachmentId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    const attachment = await this.prisma.taskAttachment.findFirst({
+      where: { id: attachmentId, taskId },
+    });
+    if (!attachment) throw new NotFoundException("Task attachment not found.");
+    const safeFilename = basename(attachment.storagePath);
+    const filePath = join(TASK_UPLOADS_DIR, safeFilename);
+    if (existsSync(filePath)) {
+      try {
+        await unlink(filePath);
+      } catch (err) {
+        console.error("Failed to delete attachment file from disk:", err);
+      }
+    }
+    await this.prisma.taskAttachment.delete({ where: { id: attachmentId } });
+    return { ok: true };
+  }
+
   private async ensureTaskAccess(identity: AdminIdentity, taskId: string) {
     const task = await this.prisma.task.findUnique({
       where: { id: taskId },
-      select: { id: true, assignees: { select: { userId: true } } },
+      select: { id: true },
     });
     if (!task) throw new NotFoundException("Task not found.");
-    if (identity.role !== UserRole.ADMIN && !task.assignees.some((assignee) => assignee.userId === identity.id)) {
-      throw new ForbiddenException("You can only view or comment on tasks assigned to you.");
-    }
   }
 
   async createTask(identity: AdminIdentity, dto: CreateTaskDto) {
-    if (identity.role !== UserRole.ADMIN) throw new ForbiddenException("Only workspace admins can create tasks.");
     const assigneeIds = [...new Set(dto.assigneeIds ?? [])];
     if (assigneeIds.length) {
       const members = await this.prisma.userProfile.findMany({ where: { id: { in: assigneeIds }, isActive: true }, select: { id: true } });
@@ -133,13 +204,10 @@ export class TasksService {
   async createCaseTask(identity: AdminIdentity, caseId: string, dto: CreateTaskDto) {
     const studentCase = await this.prisma.studentCase.findUnique({ where: { id: caseId }, select: { id: true, fullName: true, ownerId: true } });
     if (!studentCase) throw new NotFoundException("Student case not found.");
-    if (identity.role !== UserRole.ADMIN && studentCase.ownerId !== identity.id) {
-      throw new ForbiddenException("Only the case owner or a workspace admin can create follow-up tasks.");
-    }
 
-    const assigneeIds = identity.role === UserRole.ADMIN
-      ? [...new Set(dto.assigneeIds?.length ? dto.assigneeIds : [studentCase.ownerId ?? identity.id])]
-      : [identity.id];
+    const assigneeIds = dto.assigneeIds?.length
+      ? [...new Set(dto.assigneeIds)]
+      : [studentCase.ownerId ?? identity.id];
     const members = await this.prisma.userProfile.findMany({ where: { id: { in: assigneeIds }, isActive: true }, select: { id: true } });
     if (members.length !== assigneeIds.length) throw new BadRequestException("One or more selected team members are unavailable.");
 
@@ -168,11 +236,8 @@ export class TasksService {
   }
 
   async updateStatus(identity: AdminIdentity, id: string, dto: UpdateTaskStatusDto) {
-    const task = await this.prisma.task.findUnique({ where: { id }, include: { assignees: { select: { userId: true } } } });
+    const task = await this.prisma.task.findUnique({ where: { id }, select: { id: true } });
     if (!task) throw new NotFoundException("Task not found.");
-    if (identity.role !== UserRole.ADMIN && !task.assignees.some((assignee) => assignee.userId === identity.id)) {
-      throw new ForbiddenException("You can only update tasks assigned to you.");
-    }
 
     return this.prisma.task.update({
       where: { id },

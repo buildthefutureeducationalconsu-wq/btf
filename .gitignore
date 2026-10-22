@@ -17,6 +17,10 @@ node_modules/
 # Generated Prisma client (generate locally and in CI)
 **/src/generated/prisma/
 
+# Uploads
+uploads/
+**/uploads/
+
 # OS/editor noise
 .DS_Store
 Thumbs.db

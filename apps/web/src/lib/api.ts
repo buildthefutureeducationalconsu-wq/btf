@@ -1,11 +1,16 @@
 const apiBase = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
+export function getApiUrl(path: string): string {
+  return `${apiBase}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 export async function requestApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
     credentials: "include",
     headers: {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(init.body && !isFormData ? { "Content-Type": "application/json" } : {}),
       ...init.headers,
     },
   });

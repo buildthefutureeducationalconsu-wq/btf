@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Activity as ActivityIcon, ArrowUpRight, CalendarDays, Plus, Search, UserRound } from "lucide-react";
+import { Activity as ActivityIcon, ArrowUpRight, CalendarDays, Paperclip, Plus, Search, UserRound } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
 import { CreateTaskDialog } from "./CreateTaskDialog.js";
@@ -14,6 +14,7 @@ type ActivityTask = {
   project: { id: string; name: string }; studentCase: { id: string; fullName: string } | null;
   createdBy: { id: string; displayName: string };
   assignees: Array<{ user: { id: string; displayName: string; email: string } }>;
+  _count?: { attachments: number; comments: number };
 };
 
 const columns: Array<{ status: TaskStatus; title: string; tone: string }> = [
@@ -111,7 +112,15 @@ function ActivityTaskCard({ task, onOpen, draggable, onDragStart, onDragEnd }: {
       {task.studentCase && <p className="mt-2 truncate text-[10px] font-medium text-[#6722a2]">Case · {task.studentCase.fullName}</p>}
     </button>
     <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2.5">
-      <span className={`inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] ${isOverdue(task) ? "bg-rose-50 font-semibold text-rose-700" : "bg-[#f7f6f4] text-slate-600"}`}><CalendarDays size={12} /><span className="truncate">{formatDate(task.dueDate)}</span></span>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className={`inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] ${isOverdue(task) ? "bg-rose-50 font-semibold text-rose-700" : "bg-[#f7f6f4] text-slate-600"}`}><CalendarDays size={12} /><span className="truncate">{formatDate(task.dueDate)}</span></span>
+        {Boolean(task._count?.attachments) && (
+          <span className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-500" title={`${task._count?.attachments} attachment(s)`}>
+            <Paperclip size={11} />
+            <span>{task._count?.attachments}</span>
+          </span>
+        )}
+      </div>
       <div className="flex items-center gap-2"><div className="flex -space-x-1.5" aria-label={task.assignees.length ? `Assigned to ${task.assignees.map((assignee) => assignee.user.displayName).join(", ")}` : "Unassigned"}>{task.assignees.slice(0, 3).map(({ user }) => <span key={user.id} title={user.displayName} className="grid size-6 place-items-center rounded-full border-2 border-white bg-[#efe6f5] text-[8px] font-bold text-[#6722a2]">{initials(user.displayName)}</span>)}{task.assignees.length > 3 && <span className="grid size-6 place-items-center rounded-full border-2 border-white bg-slate-100 text-[8px] font-bold text-slate-600">+{task.assignees.length - 3}</span>}{!task.assignees.length && <span className="text-[10px] text-slate-400">Unassigned</span>}</div><button type="button" aria-label={`Open ${task.title}`} onClick={onOpen} className="grid size-7 place-items-center rounded-md text-slate-400 hover:bg-slate-50 hover:text-[#6722a2]"><ArrowUpRight size={14} /></button></div>
     </div>
   </article>;

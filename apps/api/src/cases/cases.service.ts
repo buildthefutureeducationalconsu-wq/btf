@@ -54,6 +54,7 @@ export class CasesService {
         project: { select: { id: true, name: true } },
         createdBy: { select: { id: true, displayName: true } },
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
+        _count: { select: { attachments: true, comments: true, subtasks: true } },
       } },
     } });
     if (!studentCase) throw new NotFoundException("Student case not found.");

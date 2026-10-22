@@ -150,6 +150,7 @@ model UserProfile {
   createdResearchEntries ResearchEntry[] @relation("ResearchCreator")
   createdTasks   Task[]          @relation("TaskCreator")
   authoredTaskComments TaskComment[] @relation("TaskCommentAuthor")
+  taskAttachments TaskAttachment[] @relation("TaskAttachmentCreator")
   taskAssignments TaskAssignee[]
   sessions       AdminSession[]
 
@@ -394,6 +395,7 @@ model Task {
   studentCase StudentCase?  @relation(fields: [studentCaseId], references: [id], onDelete: SetNull)
   comments     TaskComment[]
   subtasks     TaskSubtask[]
+  attachments  TaskAttachment[]
 
   @@index([projectId, status, dueDate])
   @@index([studentCaseId, status, dueDate])
@@ -440,6 +442,23 @@ model TaskSubtask {
 
   @@index([taskId, position])
   @@map("task_subtasks")
+  @@schema("delivery")
+}
+
+model TaskAttachment {
+  id          String      @id @default(uuid()) @db.Uuid
+  taskId      String      @map("task_id") @db.Uuid
+  createdById String      @map("created_by_id") @db.Uuid
+  fileName    String      @map("file_name") @db.VarChar(255)
+  fileSize    Int         @map("file_size")
+  mimeType    String      @map("mime_type") @db.VarChar(128)
+  storagePath String      @map("storage_path") @db.VarChar(500)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  task        Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdBy   UserProfile @relation("TaskAttachmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt])
+  @@map("task_attachments")
   @@schema("delivery")
 }
 
