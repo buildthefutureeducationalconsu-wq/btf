@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
 import type { AdminRequest } from "../auth/auth.types.js";
-import { CreateTaskDto, UpdateTaskStatusDto } from "./tasks.dto.js";
+import { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
 import { TasksService } from "./tasks.service.js";
 
 @Controller("tasks")
@@ -17,6 +17,41 @@ export class TasksController {
   @Get("members")
   listAssignableMembers() {
     return this.tasksService.listAssignableMembers();
+  }
+
+  @Get(":id")
+  getTask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.tasksService.getTask(request.adminIdentity!, id);
+  }
+
+  @Get(":id/comments")
+  listComments(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.tasksService.listComments(request.adminIdentity!, id);
+  }
+
+  @Post(":id/comments")
+  createComment(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CreateTaskCommentDto) {
+    return this.tasksService.createComment(request.adminIdentity!, id, dto);
+  }
+
+  @Patch(":id")
+  updateTask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: UpdateTaskDto) {
+    return this.tasksService.updateTask(request.adminIdentity!, id, dto);
+  }
+
+  @Post(":id/subtasks")
+  createSubtask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CreateTaskSubtaskDto) {
+    return this.tasksService.createSubtask(request.adminIdentity!, id, dto);
+  }
+
+  @Patch(":id/subtasks/:subtaskId")
+  updateSubtask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Param("subtaskId", new ParseUUIDPipe()) subtaskId: string, @Body() dto: UpdateTaskSubtaskDto) {
+    return this.tasksService.updateSubtask(request.adminIdentity!, id, subtaskId, dto);
+  }
+
+  @Delete(":id/subtasks/:subtaskId")
+  deleteSubtask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Param("subtaskId", new ParseUUIDPipe()) subtaskId: string) {
+    return this.tasksService.deleteSubtask(request.adminIdentity!, id, subtaskId);
   }
 
   @Post()

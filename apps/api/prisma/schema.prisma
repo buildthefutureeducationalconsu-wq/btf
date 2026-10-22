@@ -120,8 +120,7 @@ enum TaskStatus {
   TODO
   IN_PROGRESS
   REVIEW @map("IN_REVIEW")
-  DONE
-  BLOCKED
+  READY
 
   @@schema("delivery")
 }
@@ -150,6 +149,7 @@ model UserProfile {
   researchEntries ResearchEntry[] @relation("ResearchOwner")
   createdResearchEntries ResearchEntry[] @relation("ResearchCreator")
   createdTasks   Task[]          @relation("TaskCreator")
+  authoredTaskComments TaskComment[] @relation("TaskCommentAuthor")
   taskAssignments TaskAssignee[]
   sessions       AdminSession[]
 
@@ -392,6 +392,8 @@ model Task {
   createdBy   UserProfile    @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
   assignees   TaskAssignee[]
   studentCase StudentCase?  @relation(fields: [studentCaseId], references: [id], onDelete: SetNull)
+  comments     TaskComment[]
+  subtasks     TaskSubtask[]
 
   @@index([projectId, status, dueDate])
   @@index([studentCaseId, status, dueDate])
@@ -409,6 +411,35 @@ model TaskAssignee {
   @@id([taskId, userId])
   @@index([userId, assignedAt])
   @@map("task_assignees")
+  @@schema("delivery")
+}
+
+model TaskComment {
+  id        String      @id @default(uuid()) @db.Uuid
+  taskId    String      @map("task_id") @db.Uuid
+  authorId  String      @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  task      Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    UserProfile @relation("TaskCommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt])
+  @@map("task_comments")
+  @@schema("delivery")
+}
+
+model TaskSubtask {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  title     String   @db.VarChar(240)
+  completed Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, position])
+  @@map("task_subtasks")
   @@schema("delivery")
 }
 

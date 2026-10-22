@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { OrganizationType, ProjectStatus, ServiceType, TaskPriority, TaskStatus, UserRole } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
-import type { CreateTaskDto, UpdateTaskStatusDto } from "./tasks.dto.js";
+import type { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
 
 @Injectable()
 export class TasksService {
@@ -17,8 +17,52 @@ export class TasksService {
         studentCase: { select: { id: true, fullName: true } },
         createdBy: { select: { id: true, displayName: true } },
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
+        subtasks: { orderBy: { position: "asc" } },
       },
     });
+  }
+
+  async getTask(identity: AdminIdentity, id: string) {
+    await this.ensureTaskAccess(identity, id);
+    return this.prisma.task.findUniqueOrThrow({ where: { id }, include: {
+      project: { select: { id: true, name: true } }, studentCase: { select: { id: true, fullName: true } },
+      createdBy: { select: { id: true, displayName: true } },
+      assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
+      comments: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, displayName: true } } } },
+      subtasks: { orderBy: { position: "asc" } },
+    } });
+  }
+
+  async updateTask(identity: AdminIdentity, id: string, dto: UpdateTaskDto) {
+    await this.ensureTaskAccess(identity, id);
+    return this.prisma.task.update({ where: { id }, data: {
+      ...(dto.title !== undefined ? { title: dto.title } : {}),
+      ...(dto.description !== undefined ? { description: dto.description || null } : {}),
+      ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
+      ...(dto.status !== undefined ? { status: dto.status } : {}),
+      ...(dto.dueDate !== undefined ? { dueDate: dto.dueDate ? new Date(`${dto.dueDate.slice(0, 10)}T00:00:00.000Z`) : null } : {}),
+    }, include: { project: { select: { id: true, name: true } }, studentCase: { select: { id: true, fullName: true } }, createdBy: { select: { id: true, displayName: true } }, assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } }, subtasks: { orderBy: { position: "asc" } } } });
+  }
+
+  async createSubtask(identity: AdminIdentity, taskId: string, dto: CreateTaskSubtaskDto) {
+    await this.ensureTaskAccess(identity, taskId);
+    const position = await this.prisma.taskSubtask.count({ where: { taskId } });
+    return this.prisma.taskSubtask.create({ data: { taskId, title: dto.title, position } });
+  }
+
+  async updateSubtask(identity: AdminIdentity, taskId: string, subtaskId: string, dto: UpdateTaskSubtaskDto) {
+    await this.ensureTaskAccess(identity, taskId);
+    const subtask = await this.prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId }, select: { id: true } });
+    if (!subtask) throw new NotFoundException("Task checklist item not found.");
+    return this.prisma.taskSubtask.update({ where: { id: subtaskId }, data: dto });
+  }
+
+  async deleteSubtask(identity: AdminIdentity, taskId: string, subtaskId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    const subtask = await this.prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId }, select: { id: true } });
+    if (!subtask) throw new NotFoundException("Task checklist item not found.");
+    await this.prisma.taskSubtask.delete({ where: { id: subtaskId } });
+    return { ok: true };
   }
 
   listAssignableMembers() {
@@ -27,6 +71,33 @@ export class TasksService {
       orderBy: { displayName: "asc" },
       select: { id: true, displayName: true, email: true, role: true },
     });
+  }
+
+  async listComments(identity: AdminIdentity, taskId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    return this.prisma.taskComment.findMany({
+      where: { taskId }, orderBy: { createdAt: "asc" },
+      include: { author: { select: { id: true, displayName: true } } },
+    });
+  }
+
+  async createComment(identity: AdminIdentity, taskId: string, dto: CreateTaskCommentDto) {
+    await this.ensureTaskAccess(identity, taskId);
+    return this.prisma.taskComment.create({
+      data: { taskId, authorId: identity.id, body: dto.body },
+      include: { author: { select: { id: true, displayName: true } } },
+    });
+  }
+
+  private async ensureTaskAccess(identity: AdminIdentity, taskId: string) {
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      select: { id: true, assignees: { select: { userId: true } } },
+    });
+    if (!task) throw new NotFoundException("Task not found.");
+    if (identity.role !== UserRole.ADMIN && !task.assignees.some((assignee) => assignee.userId === identity.id)) {
+      throw new ForbiddenException("You can only view or comment on tasks assigned to you.");
+    }
   }
 
   async createTask(identity: AdminIdentity, dto: CreateTaskDto) {

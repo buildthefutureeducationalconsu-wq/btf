@@ -18,7 +18,7 @@ type ProjectSummary = {
   owner: ProjectOwner; _count: { tasks: number };
 };
 type ProjectTask = {
-  id: string; title: string; description: string | null; status: "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE" | "BLOCKED";
+  id: string; title: string; description: string | null; status: "TODO" | "IN_PROGRESS" | "REVIEW" | "READY";
   priority: "LOW" | "NORMAL" | "HIGH" | "URGENT"; dueDate: string | null;
   createdBy: { id: string; displayName: string };
   assignees: Array<{ user: Member }>;
@@ -146,7 +146,7 @@ export function ProjectDetailPage() {
   if (loading) return <section className="py-8 text-sm text-slate-500">Loading project…</section>;
   if (error || !project) return <section className="py-8"><Link to="/admin/projects" className="inline-flex items-center gap-2 text-sm font-semibold text-[#6722a2]"><ArrowLeft size={16} /> Projects</Link><p className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">{error || "Project not found."}</p></section>;
 
-  const doneTasks = project.tasks.filter((task) => task.status === "DONE").length;
+  const doneTasks = project.tasks.filter((task) => task.status === "READY").length;
   const taskPercent = project.tasks.length ? Math.round((doneTasks / project.tasks.length) * 100) : 0;
   const visibleTasks = mineOnly && user ? project.tasks.filter((task) => task.assignees.some((assignee) => assignee.user.id === user.id)) : project.tasks;
 
@@ -172,7 +172,7 @@ export function ProjectDetailPage() {
         <DetailMetric label="Status" value={statusLabels[project.status]} detail={<span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${statusClasses(project.status)}`}>{statusLabels[project.status]}</span>} />
         <DetailMetric label="Project owner" value={project.owner.displayName} detail={<span className="truncate text-xs text-slate-500">{project.owner.email}</span>} />
         <DetailMetric label="Timeline" value={project.startDate ? dateLabel(project.startDate) : "Not started"} detail={<span className="text-xs text-slate-500">Due {dateLabel(project.dueDate)}</span>} />
-        <DetailMetric label="Task progress" value={`${doneTasks} of ${project.tasks.length} complete`} detail={<span className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#6722a2]" style={{ width: `${taskPercent}%` }} /></span>} />
+        <DetailMetric label="Task progress" value={`${doneTasks} of ${project.tasks.length} ready`} detail={<span className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#6722a2]" style={{ width: `${taskPercent}%` }} /></span>} />
       </div>
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-[#efebe7] bg-white">
@@ -201,16 +201,16 @@ const boardColumns: Array<{ status: ProjectTask["status"]; title: string }> = [
   { status: "TODO", title: "To do" },
   { status: "IN_PROGRESS", title: "In progress" },
   { status: "REVIEW", title: "Review" },
-  { status: "BLOCKED", title: "Blocked" },
-  { status: "DONE", title: "Done" },
+  { status: "READY", title: "Ready" },
 ];
 
 function ProjectTaskBoard({ tasks, workingTaskId, onStatusChange }: { tasks: ProjectTask[]; workingTaskId: string; onStatusChange: (task: ProjectTask, status: ProjectTask["status"]) => void }) {
-  return <div className="overflow-x-auto p-4"><div className="grid min-w-[1100px] grid-cols-5 items-start gap-3">{boardColumns.map((column) => {
+  return <div className="overflow-x-auto px-4 py-5"><div className="grid min-h-[420px] min-w-[1060px] grid-cols-4 items-start gap-5 2xl:min-w-0">{boardColumns.map((column) => {
     const columnTasks = tasks.filter((task) => task.status === column.status);
-    return <section key={column.status} className="min-h-64 rounded-xl bg-[#f8f7f5] p-2.5" aria-label={`${column.title}, ${columnTasks.length} tasks`}>
-      <header className="flex items-center justify-between px-1 pb-2.5"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">{column.title}</h3><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500">{columnTasks.length}</span></header>
-      <ul className="space-y-2">{columnTasks.map((task) => <li key={task.id} className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(20,20,20,0.03)]"><div className="flex items-start justify-between gap-2"><h4 className="text-sm font-semibold leading-5 text-slate-900">{task.title}</h4><span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${task.priority === "URGENT" ? "bg-red-50 text-red-700" : task.priority === "HIGH" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-500"}`}>{task.priority === "NORMAL" ? "Normal" : task.priority}</span></div>{task.description && <p className="mt-1 line-clamp-3 text-xs leading-4 text-slate-500">{task.description}</p>}<div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5"><span className="flex min-w-0 items-center gap-1 text-[10px] text-slate-500"><CalendarDays size={12} /><span className="truncate">{dateLabel(task.dueDate)}</span></span><span className="max-w-[100px] truncate text-[10px] font-medium text-slate-500" title={task.assignees.map((assignee) => assignee.user.displayName).join(", ")}>{task.assignees.length ? task.assignees.map((assignee) => assignee.user.displayName.split(" ")[0]).join(", ") : "Unassigned"}</span></div><TaskStatusSelect task={task} working={workingTaskId === task.id} onChange={onStatusChange} compact /></li>)}</ul>
+    return <section key={column.status} className="min-h-64 px-0.5" aria-label={`${column.title}, ${columnTasks.length} tasks`}>
+      <header className="flex items-center justify-between border-b border-[#e7e2dc] px-1 pb-3"><div className="flex items-center gap-2"><h3 className="text-sm font-semibold text-slate-800">{column.title}</h3><span className="rounded-full bg-[#eeece9] px-2 py-0.5 text-[10px] font-semibold text-slate-500">{columnTasks.length}</span></div><span className={`size-2 rounded-full ${column.status === "READY" ? "bg-emerald-500" : column.status === "REVIEW" ? "bg-orange-500" : column.status === "IN_PROGRESS" ? "bg-violet-500" : "bg-slate-300"}`} /></header>
+      <ul className="space-y-3 pt-3">{columnTasks.map((task) => <li key={task.id} className="rounded-xl border border-[#e9e6e2] bg-white p-3.5 shadow-[0_1px_2px_rgba(20,20,20,0.035)] transition hover:border-violet-200 hover:shadow-sm"><div className="flex items-center"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${task.priority === "URGENT" ? "bg-rose-50 text-rose-700" : task.priority === "HIGH" ? "bg-orange-50 text-orange-700" : task.priority === "NORMAL" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>{task.priority === "NORMAL" ? "Normal" : task.priority}</span></div><h4 className="mt-2.5 text-sm font-semibold leading-5 text-slate-900">{task.title}</h4>{task.description && <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-slate-500">{task.description}</p>}<div className="mt-3"><span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] ${task.dueDate && task.status !== "READY" && task.dueDate.slice(0, 10) < new Date().toISOString().slice(0, 10) ? "bg-rose-50 font-semibold text-rose-700" : "bg-[#f7f6f4] text-slate-600"}`}><CalendarDays size={12} />{dateLabel(task.dueDate)}</span></div><div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5"><div className="flex -space-x-1.5" aria-label={task.assignees.length ? `Assigned to ${task.assignees.map((assignee) => assignee.user.displayName).join(", ")}` : "Unassigned"}>{task.assignees.slice(0, 3).map(({ user }) => <span key={user.id} title={user.displayName} className="grid size-6 place-items-center rounded-full border-2 border-white bg-[#efe6f5] text-[8px] font-bold text-[#6722a2]">{user.displayName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("")}</span>)}{task.assignees.length > 3 && <span className="grid size-6 place-items-center rounded-full border-2 border-white bg-slate-100 text-[8px] font-bold text-slate-600">+{task.assignees.length - 3}</span>}{!task.assignees.length && <span className="text-[10px] text-slate-400">Unassigned</span>}</div><select aria-label={`Move ${task.title}`} disabled={workingTaskId === task.id} value={task.status} onChange={(event) => onStatusChange(task, event.target.value as ProjectTask["status"])} className="max-w-24 bg-transparent text-right text-[10px] font-semibold text-slate-500 outline-none disabled:opacity-50">{boardColumns.map((stage) => <option key={stage.status} value={stage.status}>{stage.title}</option>)}</select></div></li>)}</ul>
+      {!columnTasks.length && <p className="px-1 py-5 text-[11px] text-slate-400">No tasks</p>}
     </section>;
   })}</div></div>;
 }
@@ -250,7 +250,7 @@ function TaskSummary({ task }: { task: ProjectTask }) {
 }
 
 function TaskStatusSelect({ task, working, onChange, compact = false }: { task: ProjectTask; working: boolean; onChange: (task: ProjectTask, status: ProjectTask["status"]) => void; compact?: boolean }) {
-  return <label className={compact ? "mt-2 block" : "block"}><span className="sr-only">Status for {task.title}</span><select aria-label={`Status for ${task.title}`} disabled={working} className={`${compact ? "w-full border-0 bg-transparent px-0 py-0.5 text-[10px]" : "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"} font-semibold text-slate-600 disabled:opacity-50`} value={task.status} onChange={(event) => onChange(task, event.target.value as ProjectTask["status"])}><option value="TODO">To do</option><option value="IN_PROGRESS">In progress</option><option value="REVIEW">Review</option><option value="BLOCKED">Blocked</option><option value="DONE">Done</option></select></label>;
+  return <label className={compact ? "mt-2 block" : "block"}><span className="sr-only">Status for {task.title}</span><select aria-label={`Status for ${task.title}`} disabled={working} className={`${compact ? "w-full border-0 bg-transparent px-0 py-0.5 text-[10px]" : "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"} font-semibold text-slate-600 disabled:opacity-50`} value={task.status} onChange={(event) => onChange(task, event.target.value as ProjectTask["status"])}><option value="TODO">To do</option><option value="IN_PROGRESS">In Progress</option><option value="REVIEW">Review</option><option value="READY">Ready</option></select></label>;
 }
 
 function ProjectMetric({ label, value, icon, detail }: { label: string; value: string; icon: ReactNode; detail?: string }) {

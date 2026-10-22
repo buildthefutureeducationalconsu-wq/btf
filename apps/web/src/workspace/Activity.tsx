@@ -1,157 +1,118 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
+import { Activity as ActivityIcon, ArrowUpRight, CalendarDays, Plus, Search, UserRound } from "lucide-react";
+import { requestApi } from "../lib/api.js";
+import { useAdminSession } from "../auth/useAdminSession.js";
+import { CreateTaskDialog } from "./CreateTaskDialog.js";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.js";
 
+type TaskStatus = "TODO" | "IN_PROGRESS" | "REVIEW" | "READY";
+type TaskPriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
+type ActivityTask = {
+  id: string; title: string; description: string | null; status: TaskStatus; priority: TaskPriority;
+  dueDate: string | null; createdAt: string; updatedAt: string;
+  project: { id: string; name: string }; studentCase: { id: string; fullName: string } | null;
+  createdBy: { id: string; displayName: string };
+  assignees: Array<{ user: { id: string; displayName: string; email: string } }>;
+};
 
-
-
-
-
-
-
-
-
-
-
-
-function ProjectTaskList({ tasks, workingTaskId, onStatusChange }: { tasks: ProjectTask[]; workingTaskId: string; onStatusChange: (task: ProjectTask, status: ProjectTask["status"]) => void }) {
-  return <ul className="divide-y divide-slate-100">{tasks.map((task) => <li key={task.id} className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_140px_180px] md:items-center"><TaskSummary task={task} /><p className="flex items-center gap-1.5 text-xs text-slate-500"><CalendarDays size={14} />{dateLabel(task.dueDate)}</p><TaskStatusSelect task={task} working={workingTaskId === task.id} onChange={onStatusChange} /></li>)}</ul>;
-}
-
-const boardColumns: Array<{ status: ProjectTask["status"]; title: string }> = [
-  { status: "TODO", title: "To do" },
-  { status: "IN_PROGRESS", title: "In progress" },
-  { status: "REVIEW", title: "Review" },
-  { status: "BLOCKED", title: "Blocked" },
-  { status: "DONE", title: "Done" },
+const columns: Array<{ status: TaskStatus; title: string; tone: string }> = [
+  { status: "TODO", title: "To do", tone: "bg-slate-100 text-slate-600" },
+  { status: "IN_PROGRESS", title: "In Progress", tone: "bg-violet-100 text-violet-800" },
+  { status: "REVIEW", title: "Review", tone: "bg-amber-100 text-amber-800" },
+  { status: "READY", title: "Ready", tone: "bg-emerald-100 text-emerald-800" },
 ];
+const statusLabels: Record<TaskStatus, string> = { TODO: "To do", IN_PROGRESS: "In Progress", REVIEW: "Review", READY: "Ready" };
+const priorityTone: Record<TaskPriority, string> = { LOW: "bg-slate-100 text-slate-600", NORMAL: "bg-blue-50 text-blue-700", HIGH: "bg-orange-50 text-orange-700", URGENT: "bg-rose-50 text-rose-700" };
 
-function ProjectTaskBoard({ tasks, workingTaskId, onStatusChange }: { tasks: ProjectTask[]; workingTaskId: string; onStatusChange: (task: ProjectTask, status: ProjectTask["status"]) => void }) {
-  return <div className="overflow-x-auto p-4"><div className="grid min-w-[1100px] grid-cols-5 items-start gap-3">{boardColumns.map((column) => {
-    const columnTasks = tasks.filter((task) => task.status === column.status);
-    return <section key={column.status} className="min-h-64 rounded-xl bg-[#f8f7f5] p-2.5" aria-label={`${column.title}, ${columnTasks.length} tasks`}>
-      <header className="flex items-center justify-between px-1 pb-2.5"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">{column.title}</h3><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500">{columnTasks.length}</span></header>
-      <ul className="space-y-2">{columnTasks.map((task) => <li key={task.id} className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(20,20,20,0.03)]"><div className="flex items-start justify-between gap-2"><h4 className="text-sm font-semibold leading-5 text-slate-900">{task.title}</h4><span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${task.priority === "URGENT" ? "bg-red-50 text-red-700" : task.priority === "HIGH" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-500"}`}>{task.priority === "NORMAL" ? "Normal" : task.priority}</span></div>{task.description && <p className="mt-1 line-clamp-3 text-xs leading-4 text-slate-500">{task.description}</p>}<div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5"><span className="flex min-w-0 items-center gap-1 text-[10px] text-slate-500"><CalendarDays size={12} /><span className="truncate">{dateLabel(task.dueDate)}</span></span><span className="max-w-[100px] truncate text-[10px] font-medium text-slate-500" title={task.assignees.map((assignee) => assignee.user.displayName).join(", ")}>{task.assignees.length ? task.assignees.map((assignee) => assignee.user.displayName.split(" ")[0]).join(", ") : "Unassigned"}</span></div><TaskStatusSelect task={task} working={workingTaskId === task.id} onChange={onStatusChange} compact /></li>)}</ul>
-    </section>;
-  })}</div></div>;
+function formatDate(value: string | null) {
+  if (!value) return "No due date";
+  return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
+function isOverdue(task: ActivityTask) { return Boolean(task.dueDate && task.status !== "READY" && task.dueDate.slice(0, 10) < new Date().toISOString().slice(0, 10)); }
+function initials(name: string) { return name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?"; }
 
-function ProjectTaskCalendar({ tasks, workingTaskId, onStatusChange }: { tasks: ProjectTask[]; workingTaskId: string; onStatusChange: (task: ProjectTask, status: ProjectTask["status"]) => void }) {
-  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const mondayOffset = (first.getDay() + 6) % 7;
-  const gridStart = new Date(first.getFullYear(), first.getMonth(), 1 - mondayOffset);
-  const days = Array.from({ length: 42 }, (_, index) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index));
-  const now = new Date();
-  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const taskDays = new Map<string, ProjectTask[]>();
-  for (const task of tasks) {
-    if (!task.dueDate) continue;
-    const key = task.dueDate.slice(0, 10);
-    taskDays.set(key, [...(taskDays.get(key) ?? []), task]);
-  }
-  const noDateCount = tasks.filter((task) => !task.dueDate).length;
-  const monthTitle = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-
-  return <div className="p-4">
-    <div className="mb-3 flex items-center justify-between"><div><h3 className="text-sm font-semibold">{monthTitle}</h3><p className="mt-0.5 text-xs text-slate-500">Tasks appear on their due date.</p></div><div className="flex gap-1"><button aria-label="Previous month" className="grid size-9 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button><button aria-label="Next month" className="grid size-9 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button></div></div>
-    <div className="overflow-x-auto"><div className="grid min-w-[700px] grid-cols-7 border-l border-t border-slate-200">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <div key={day} className="border-b border-r border-slate-200 bg-[#f8f7f5] px-2 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">{day}</div>)}{days.map((day) => {
-      const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
-      const dayTasks = taskDays.get(key) ?? [];
-      const currentMonth = day.getMonth() === month.getMonth();
-      const today = key === todayKey;
-      return <div key={key} className={`min-h-28 border-b border-r border-slate-200 p-1.5 ${currentMonth ? "bg-white" : "bg-slate-50/70"}`}><span className={`grid size-6 place-items-center rounded-full text-[11px] ${today ? "bg-[#6722a2] font-bold text-white" : currentMonth ? "text-slate-700" : "text-slate-300"}`}>{day.getDate()}</span><ul className="mt-1 space-y-1">{dayTasks.slice(0, 3).map((task) => <li key={task.id} className="rounded-md border border-violet-100 bg-violet-50 px-1.5 py-1"><p className="truncate text-[10px] font-semibold text-violet-900" title={task.title}>{task.title}</p><TaskStatusSelect task={task} working={workingTaskId === task.id} onChange={onStatusChange} compact /></li>)}{dayTasks.length > 3 && <li className="px-1 text-[9px] font-medium text-slate-500">+{dayTasks.length - 3} more</li>}</ul></div>;
-    })}</div></div>
-    {noDateCount > 0 && <p className="mt-3 text-xs text-slate-500">{noDateCount} {noDateCount === 1 ? "task has" : "tasks have"} no due date and {noDateCount === 1 ? "is" : "are"} not shown on the calendar.</p>}
-  </div>;
-}
-
-function TaskSummary({ task }: { task: ProjectTask }) {
-  return <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{task.title}</h3><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{task.priority.toLowerCase()}</span></div>{task.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{task.description}</p>}<p className="mt-1 text-xs text-slate-400">Assigned to {task.assignees.length ? task.assignees.map((assignee) => assignee.user.displayName).join(", ") : "no one yet"}</p></div>;
-}
-
-function TaskStatusSelect({ task, working, onChange, compact = false }: { task: ProjectTask; working: boolean; onChange: (task: ProjectTask, status: ProjectTask["status"]) => void; compact?: boolean }) {
-  return <label className={compact ? "mt-2 block" : "block"}><span className="sr-only">Status for {task.title}</span><select aria-label={`Status for ${task.title}`} disabled={working} className={`${compact ? "w-full border-0 bg-transparent px-0 py-0.5 text-[10px]" : "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"} font-semibold text-slate-600 disabled:opacity-50`} value={task.status} onChange={(event) => onChange(task, event.target.value as ProjectTask["status"])}><option value="TODO">To do</option><option value="IN_PROGRESS">In progress</option><option value="REVIEW">Review</option><option value="BLOCKED">Blocked</option><option value="DONE">Done</option></select></label>;
-}
-
-function ProjectMetric({ label, value, icon, detail }: { label: string; value: string; icon: ReactNode; detail?: string }) {
-  return <div className="flex items-center gap-3 rounded-2xl border border-[#efebe7] bg-white p-4"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#f2e8fb] text-[#6722a2]">{icon}</span><div className="min-w-0"><p className="text-xs font-semibold text-slate-500">{label}</p><p className="mt-0.5 text-2xl font-bold">{value}</p>{detail && <p className="mt-1 text-[11px] text-slate-500">{detail}</p>}</div></div>;
-}
-
-function DetailMetric({ label, value, detail }: { label: string; value: string; detail: ReactNode }) {
-  return <div className="min-w-0 rounded-2xl border border-[#efebe7] bg-white p-4"><p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-2 truncate text-sm font-semibold text-slate-900">{value}</p><div className="mt-2">{detail}</div></div>;
-}
-
-function CreateProjectDialog({ options, onClose, onCreated }: { options: ProjectOptions; onClose: () => void; onCreated: (project: ProjectSummary) => Promise<void> }) {
+export function ActivityPage() {
+  const { user } = useAdminSession();
+  const navigate = useNavigate();
+  const [tasks, setTasks] = useState<ActivityTask[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [organizationChoice, setOrganizationChoice] = useState("");
+  const [search, setSearch] = useState("");
+  const [mineOnly, setMineOnly] = useState(false);
+  const [view, setView] = useState<"BOARD" | "LIST">("BOARD");
+  const [sortBy, setSortBy] = useState<"due" | "newest">("due");
+  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">("ALL");
+  const [workingId, setWorkingId] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setSaving(true);
-    const values = new FormData(event.currentTarget);
-    const payload = {
-      name: values.get("name"),
-      ...(organizationChoice === "__new__" ? { organizationName: values.get("organizationName") } : organizationChoice ? { organizationId: organizationChoice } : {}),
-      serviceType: values.get("serviceType"), description: values.get("description"), status: values.get("status"),
-      ownerId: values.get("ownerId") || undefined, startDate: values.get("startDate") || undefined, dueDate: values.get("dueDate") || undefined,
-    };
+  const load = useCallback(async () => {
+    setError("");
+    try { setTasks(await requestApi<ActivityTask[]>("/tasks")); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load team activity."); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const visibleTasks = useMemo(() => tasks.filter((task) => {
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || [task.title, task.description, task.project.name, task.studentCase?.fullName, ...task.assignees.map((item) => item.user.displayName)].some((value) => value?.toLowerCase().includes(term));
+    const matchesMine = !mineOnly || Boolean(user && task.assignees.some((item) => item.user.id === user.id));
+    const matchesPriority = priorityFilter === "ALL" || task.priority === priorityFilter;
+    return matchesSearch && matchesMine && matchesPriority;
+  }).sort((first, second) => sortBy === "newest"
+    ? second.createdAt.localeCompare(first.createdAt)
+    : (first.dueDate ?? "9999-12-31").localeCompare(second.dueDate ?? "9999-12-31")), [mineOnly, priorityFilter, search, sortBy, tasks, user]);
+
+  async function updateStatus(task: ActivityTask, status: TaskStatus) {
+    setWorkingId(task.id); setError("");
     try {
-      const project = await requestApi<ProjectSummary>("/projects", { method: "POST", body: JSON.stringify(payload) });
-      await onCreated(project);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create project."); }
-    finally { setSaving(false); }
+      await requestApi(`/tasks/${task.id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+      await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not update task status."); }
+    finally { setWorkingId(""); }
   }
 
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="new-project-heading">
-      <header className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#8a42c4]">Project setup</p><h2 className="mt-1 text-xl font-bold" id="new-project-heading">Create a project</h2><p className="mt-1 text-sm text-slate-500">Start an internal initiative or client engagement.</p></div><button aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100" onClick={onClose}><X size={18} /></button></header>
-      <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
-        <label className="block text-sm font-medium sm:col-span-2">Project name<input className="form-input" name="name" required minLength={2} maxLength={200} placeholder="e.g. Teacher training rollout" /></label>
-        <label className="block text-sm font-medium sm:col-span-2">Client or organization<select className="form-input" value={organizationChoice} onChange={(event) => setOrganizationChoice(event.target.value)}><option value="">BTF internal workspace</option>{options.organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}<option value="__new__">Add a new organization…</option></select></label>
-        {organizationChoice === "__new__" && <label className="block text-sm font-medium sm:col-span-2">Organization name<input className="form-input" name="organizationName" required minLength={2} maxLength={200} placeholder="School, institution, or client" /></label>}
-        <label className="block text-sm font-medium">Service area<select className="form-input" name="serviceType" defaultValue="EDUCATIONAL_CONSULTANCY">{Object.entries(serviceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label className="block text-sm font-medium">Project owner<select className="form-input" name="ownerId" defaultValue=""><option value="">You (project creator)</option>{options.members.map((member) => <option key={member.id} value={member.id}>{member.displayName}</option>)}</select></label>
-        <label className="block text-sm font-medium">Status<select className="form-input" name="status" defaultValue="PLANNED">{statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
-        <span aria-hidden="true" />
-        <label className="block text-sm font-medium">Start date<input className="form-input" name="startDate" type="date" /></label>
-        <label className="block text-sm font-medium">Due date<input className="form-input" name="dueDate" type="date" /></label>
-        <label className="block text-sm font-medium sm:col-span-2">Description <span className="font-normal text-slate-400">(optional)</span><textarea className="form-input min-h-24 resize-y" name="description" maxLength={3000} placeholder="What does this project deliver?" /></label>
-        {error && <p className="text-sm text-red-700 sm:col-span-2" role="alert">{error}</p>}
-        <div className="mt-2 flex justify-end gap-2 sm:col-span-2"><button className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold" onClick={onClose} type="button">Cancel</button><button className="rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" disabled={saving} type="submit">{saving ? "Creating…" : "Create project"}</button></div>
-      </form>
+  return <section className="min-w-0 pt-1 pb-2">
+    <section className="-mx-4 -mt-1 min-w-0 sm:-mx-6 lg:-mx-8">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e9e4dd] bg-[#fbfaf8] px-4 py-2 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-3"><h1 className="text-xl font-semibold tracking-tight text-slate-900">Activity</h1><div className="flex items-center rounded-full bg-[#eeece9] p-1" aria-label="Task view"><button type="button" onClick={() => setView("LIST")} className={`rounded-full px-3 py-1.5 text-xs ${view === "LIST" ? "bg-white font-semibold text-slate-900 shadow-sm" : "text-slate-600"}`}>List</button><button type="button" onClick={() => setView("BOARD")} className={`rounded-full px-3 py-1.5 text-xs ${view === "BOARD" ? "bg-[#211e24] font-semibold text-white shadow-sm" : "text-slate-600"}`}>Board</button></div></div>
+        {user?.role === "ADMIN" && <button type="button" onClick={() => setShowCreate(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#f58220] px-4 text-sm font-semibold text-white hover:bg-[#e87515]"><Plus size={16} /> Add task</button>}
+      </header>
+      <div className="flex flex-col gap-3 border-b border-[#e9e4dd] bg-[#fbfaf8] px-4 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-2"><label className="flex h-9 min-w-[190px] flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-slate-400 sm:max-w-[420px]"><Search size={14} /><span className="sr-only">Search tasks</span><input className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400" placeholder="Search tasks, students, projects…" value={search} onChange={(event) => setSearch(event.target.value)} /></label><button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((current) => !current)} className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs ${mineOnly ? "border-violet-200 bg-violet-50 font-semibold text-[#6722a2]" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}><UserRound size={13} /> Me</button></div>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end"><div className="flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-xs text-slate-600"><span>Sort by</span><Select value={sortBy} onValueChange={(value) => setSortBy(value as "due" | "newest")}><SelectTrigger className="h-7 w-auto min-w-[118px] border-0 bg-transparent px-0 py-0 text-xs shadow-none focus:ring-0"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="due">Due date</SelectItem><SelectItem value="newest">Recently added</SelectItem></SelectContent></Select></div><div className="flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 text-xs text-slate-600"><span>Filters</span><Select value={priorityFilter} onValueChange={(value) => setPriorityFilter(value as TaskPriority | "ALL")}><SelectTrigger className="h-7 w-auto min-w-[112px] border-0 bg-transparent px-0 py-0 text-xs shadow-none focus:ring-0"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All priority</SelectItem>{(["LOW", "NORMAL", "HIGH", "URGENT"] as TaskPriority[]).map((priority) => <SelectItem key={priority} value={priority}>{priority[0] + priority.slice(1).toLowerCase()}</SelectItem>)}</SelectContent></Select></div><span className="px-1 text-xs text-slate-500">{visibleTasks.length} tasks</span></div>
+      </div>
+      {error && <p role="alert" className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+      {loading ? <div className="grid min-h-72 place-items-center text-sm text-slate-500">Loading team activity…</div> : !visibleTasks.length ? <div className="grid min-h-64 place-items-center px-6 py-10 text-center"><div><ActivityIcon className="mx-auto text-[#6722a2]" size={28} /><h2 className="mt-3 font-semibold">{tasks.length ? "No tasks match this view" : "Your team board is ready"}</h2><p className="mt-1 max-w-sm text-sm leading-5 text-slate-500">{tasks.length ? "Try another search or turn off Me to see the full team." : "Tasks created for BTF projects will appear here as the team moves them forward."}</p></div></div> : view === "BOARD" ? (
+        <div className="overflow-x-auto overscroll-x-contain px-4 py-3 sm:px-6 lg:px-8"><div className="grid min-h-[calc(100vh-175px)] min-w-[960px] grid-cols-4 items-start gap-4 xl:min-w-0">
+          {columns.map((column) => {
+            const columnTasks = visibleTasks.filter((task) => task.status === column.status);
+            return <section key={column.status} aria-label={`${column.title}, ${columnTasks.length} tasks`} onDragOver={(event) => { event.preventDefault(); setDragOverStatus(column.status); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOverStatus(null); }} onDrop={(event) => { event.preventDefault(); const taskId = event.dataTransfer.getData("text/task-id"); const dragged = tasks.find((task) => task.id === taskId); setDragOverStatus(null); if (dragged && dragged.status !== column.status) void updateStatus(dragged, column.status); }} className={`min-h-[420px] rounded-xl px-0.5 transition-colors ${dragOverStatus === column.status ? "bg-violet-50/70 ring-1 ring-violet-200" : ""}`}>
+              <header className="flex items-center justify-between border-b border-[#e7e2dc] px-1 pb-3"><div className="flex items-center gap-2"><h2 className="text-sm font-semibold text-slate-800">{column.title}</h2><span className="rounded-full bg-[#eeece9] px-2 py-0.5 text-[10px] font-semibold text-slate-500">{columnTasks.length}</span></div><span className={`size-2 rounded-full ${column.status === "READY" ? "bg-emerald-500" : column.status === "REVIEW" ? "bg-orange-500" : column.status === "IN_PROGRESS" ? "bg-violet-500" : "bg-slate-300"}`} /></header>
+              <ul className="space-y-2">{columnTasks.map((task) => <li key={task.id}><ActivityTaskCard task={task} draggable={workingId !== task.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/task-id", task.id); }} onDragEnd={() => setDragOverStatus(null)} onOpen={() => navigate(`/admin/tasks/${task.id}`)} /></li>)}</ul>
+              {!columnTasks.length && <p className="px-2 py-5 text-[11px] text-slate-400">No tasks</p>}
+            </section>;
+          })}
+        </div></div>
+      ) : <ul className="space-y-2 p-4">{visibleTasks.map((task) => <li key={task.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-violet-200 sm:flex-row sm:items-center sm:px-5"><button type="button" onClick={() => navigate(`/admin/tasks/${task.id}`)} className="min-w-0 flex-1 text-left"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${columns.find((column) => column.status === task.status)?.tone}`}>{statusLabels[task.status]}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${priorityTone[task.priority]}`}>{task.priority.toLowerCase()} priority</span><span className="truncate text-xs text-slate-400">{task.project.name}</span></div><h2 className="mt-1 truncate text-sm font-semibold">{task.title}</h2></button><span className={`flex items-center gap-1.5 text-xs ${isOverdue(task) ? "font-semibold text-rose-700" : "text-slate-500"}`}><CalendarDays size={14} />{formatDate(task.dueDate)}</span><button type="button" onClick={() => navigate(`/admin/tasks/${task.id}`)} className="inline-flex items-center gap-1 text-xs font-semibold text-[#6722a2]">Open <ArrowUpRight size={14} /></button></li>)}</ul>}
     </section>
-  </div>;
+    {showCreate && <CreateTaskDialog defaultProjectId="" onClose={() => setShowCreate(false)} onCreated={async () => { setShowCreate(false); await load(); }} />}
+  </section>;
 }
 
-function EditProjectDialog({ project, options, onClose, onSaved }: { project: ProjectDetail; options: ProjectOptions; onClose: () => void; onSaved: () => Promise<void> }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const owners = options.members.some((member) => member.id === project.owner.id)
-    ? options.members
-    : [{ ...project.owner, role: "STAFF" as const }, ...options.members];
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setError("");
-    const values = new FormData(event.currentTarget);
-    try {
-      await requestApi(`/projects/${project.id}`, { method: "PATCH", body: JSON.stringify({
-        name: values.get("name"), description: values.get("description"), serviceType: values.get("serviceType"),
-        status: values.get("status"), ownerId: values.get("ownerId"), startDate: values.get("startDate") || null, dueDate: values.get("dueDate") || null,
-      }) });
-      await onSaved();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not update project."); }
-    finally { setSaving(false); }
-  }
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="edit-project-heading">
-    <header className="flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold" id="edit-project-heading">Edit project</h2><p className="mt-1 text-sm text-slate-500">Update ownership, status, and project dates.</p></div><button aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100" onClick={onClose}><X size={18} /></button></header>
-    <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
-      <label className="block text-sm font-medium sm:col-span-2">Project name<input className="form-input" name="name" required minLength={2} maxLength={200} defaultValue={project.name} /></label>
-      <label className="block text-sm font-medium">Service area<select className="form-input" name="serviceType" defaultValue={project.serviceType}>{Object.entries(serviceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <label className="block text-sm font-medium">Owner<select className="form-input" name="ownerId" defaultValue={project.owner.id}>{owners.map((member) => <option key={member.id} value={member.id}>{member.displayName}</option>)}</select></label>
-      <label className="block text-sm font-medium">Status<select className="form-input" name="status" defaultValue={project.status}>{statuses.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
-      <span aria-hidden="true" />
-      <label className="block text-sm font-medium">Start date<input className="form-input" name="startDate" type="date" defaultValue={project.startDate?.slice(0, 10) ?? ""} /></label>
-      <label className="block text-sm font-medium">Due date<input className="form-input" name="dueDate" type="date" defaultValue={project.dueDate?.slice(0, 10) ?? ""} /></label>
-      <label className="block text-sm font-medium sm:col-span-2">Description<textarea className="form-input min-h-24 resize-y" name="description" maxLength={3000} defaultValue={project.description ?? ""} /></label>
-      {error && <p className="text-sm text-red-700 sm:col-span-2" role="alert">{error}</p>}
-      <div className="mt-2 flex justify-end gap-2 sm:col-span-2"><button className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold" onClick={onClose} type="button">Cancel</button><button className="rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60" disabled={saving} type="submit">{saving ? "Saving…" : "Save changes"}</button></div>
-    </form>
-  </section></div>;
+function ActivityTaskCard({ task, onOpen, draggable, onDragStart, onDragEnd }: { task: ActivityTask; onOpen: () => void; draggable: boolean; onDragStart: React.DragEventHandler<HTMLElement>; onDragEnd: React.DragEventHandler<HTMLElement> }) {
+  return <article draggable={draggable} onDragStart={onDragStart} onDragEnd={onDragEnd} className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(20,20,20,0.03)] transition hover:border-violet-200 hover:shadow-sm active:cursor-grabbing">
+    <button type="button" onClick={onOpen} className="block w-full p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#6722a2]">
+      <div className="flex flex-wrap items-center gap-1.5"><span className="max-w-full truncate rounded-full bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-800">{task.project.name}</span><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase ${priorityTone[task.priority]}`}>{task.priority}</span></div>
+      <h3 className="mt-2 text-sm font-semibold leading-5 text-slate-900">{task.title}</h3>
+      {task.description && <p className="mt-1 line-clamp-3 text-xs leading-4 text-slate-500">{task.description}</p>}
+      {task.studentCase && <p className="mt-2 truncate text-[10px] font-medium text-[#6722a2]">Case · {task.studentCase.fullName}</p>}
+    </button>
+    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2.5">
+      <span className={`inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[10px] ${isOverdue(task) ? "bg-rose-50 font-semibold text-rose-700" : "bg-[#f7f6f4] text-slate-600"}`}><CalendarDays size={12} /><span className="truncate">{formatDate(task.dueDate)}</span></span>
+      <div className="flex items-center gap-2"><div className="flex -space-x-1.5" aria-label={task.assignees.length ? `Assigned to ${task.assignees.map((assignee) => assignee.user.displayName).join(", ")}` : "Unassigned"}>{task.assignees.slice(0, 3).map(({ user }) => <span key={user.id} title={user.displayName} className="grid size-6 place-items-center rounded-full border-2 border-white bg-[#efe6f5] text-[8px] font-bold text-[#6722a2]">{initials(user.displayName)}</span>)}{task.assignees.length > 3 && <span className="grid size-6 place-items-center rounded-full border-2 border-white bg-slate-100 text-[8px] font-bold text-slate-600">+{task.assignees.length - 3}</span>}{!task.assignees.length && <span className="text-[10px] text-slate-400">Unassigned</span>}</div><button type="button" aria-label={`Open ${task.title}`} onClick={onOpen} className="grid size-7 place-items-center rounded-md text-slate-400 hover:bg-slate-50 hover:text-[#6722a2]"><ArrowUpRight size={14} /></button></div>
+    </div>
+  </article>;
 }
