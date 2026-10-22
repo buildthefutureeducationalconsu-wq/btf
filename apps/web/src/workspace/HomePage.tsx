@@ -189,7 +189,7 @@ export function HomePage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-[#6722a2]">
-              <Sparkles size={12} /> BTF Command Center
+               BTF Command Center
             </span>
             <span className="text-xs text-slate-400">· {todayStr}</span>
           </div>

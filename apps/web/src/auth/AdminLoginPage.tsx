@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { ShieldCheck } from "lucide-react";
 import { BtfLogo } from "../components/BtfLogo.js";
@@ -10,6 +10,14 @@ export function AdminLoginPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    requestApi<{ user: AdminUser }>("/auth/me")
+      .then(() => {
+        navigate("/admin/home", { replace: true });
+      })
+      .catch(() => undefined);
+  }, [navigate]);
+
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -20,7 +28,7 @@ export function AdminLoginPage() {
         method: "POST",
         body: JSON.stringify({ email: values.get("email"), password: values.get("password") }),
       });
-      navigate("/admin/connect/overview", { replace: true });
+      navigate("/admin/home", { replace: true });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not sign in.");
     } finally {
@@ -35,7 +43,7 @@ export function AdminLoginPage() {
           <span className="inline-flex shrink-0 items-center rounded-xl bg-white px-2 py-1"><BtfLogo className="h-10 w-[144px]" /></span>
         </div>
         <div className="mt-8">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8a42c4]">BTF Connect admin</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8a42c4]">BTF Workspace</p>
           <h1 className="mt-2 text-2xl font-bold">Sign in to your BTF workspace</h1>
         </div>
         <form className="mt-6 space-y-4" onSubmit={signIn}>

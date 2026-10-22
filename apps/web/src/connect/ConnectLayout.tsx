@@ -55,10 +55,10 @@ export function ConnectLayout() {
     <div className="min-h-screen bg-[#faf9f6] text-[#211e24] md:flex">
       <aside className={`${mobileOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 ${sidebarCollapsed ? "md:w-[76px] md:px-3" : "md:w-[250px] md:px-4"} w-[270px] flex-col bg-[#19171c] px-4 py-5 text-white transition-[width,padding] duration-200 md:sticky md:top-0 md:flex md:h-screen md:shrink-0`}>
         <div className="flex items-center justify-between px-1 ">
-          <Link to="/admin/connect/overview" aria-label="BTF Connect overview" className={`${sidebarCollapsed ? "hidden" : ""} rounded-lg bg-white px-2 py-1`}>
+          <Link to="/admin/home" aria-label="BTF workspace home" className={`${sidebarCollapsed ? "hidden" : ""} rounded-lg bg-white px-2 py-1`}>
             <BtfLogo className="h-10 w-[160px]" />
           </Link>
-          {sidebarCollapsed && <Link to="/admin/connect/overview" aria-label="BTF Connect overview" className="mx-auto grid size-10 place-items-center rounded-full bg-[#6722a2] text-sm font-bold">B</Link>}
+          {sidebarCollapsed && <Link to="/admin/home" aria-label="BTF workspace home" className="mx-auto grid size-10 place-items-center rounded-full bg-[#6722a2] text-sm font-bold">B</Link>}
           <button className="rounded-lg p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
         </div>
         {!sidebarCollapsed && <p className="mb-2 mt-9 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Workspace</p>}
