@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { existsSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { OrganizationType, ProjectStatus, ServiceType, TaskPriority, TaskStatus, UserRole } from "../generated/prisma/client.js";
+import { OrganizationType, ProjectStatus, ServiceType, TaskPriority, TaskStatus, UserRole, Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
 import type { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
@@ -36,38 +36,69 @@ export class TasksService {
       comments: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, displayName: true } } } },
       subtasks: { orderBy: { position: "asc" } },
       attachments: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { id: true, displayName: true } } } },
+      activities: { orderBy: { createdAt: "desc" }, include: { actor: { select: { id: true, displayName: true } } } },
     } });
   }
 
   async updateTask(identity: AdminIdentity, id: string, dto: UpdateTaskDto) {
     await this.ensureTaskAccess(identity, id);
-    return this.prisma.task.update({ where: { id }, data: {
+    const current = await this.prisma.task.findUniqueOrThrow({ where: { id } });
+    const updated = await this.prisma.task.update({ where: { id }, data: {
       ...(dto.title !== undefined ? { title: dto.title } : {}),
       ...(dto.description !== undefined ? { description: dto.description || null } : {}),
       ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
       ...(dto.dueDate !== undefined ? { dueDate: dto.dueDate ? new Date(`${dto.dueDate.slice(0, 10)}T00:00:00.000Z`) : null } : {}),
-    }, include: { project: { select: { id: true, name: true } }, studentCase: { select: { id: true, fullName: true } }, createdBy: { select: { id: true, displayName: true } }, assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } }, subtasks: { orderBy: { position: "asc" } } } });
+    }, include: { project: { select: { id: true, name: true } }, studentCase: { select: { id: true, fullName: true } }, createdBy: { select: { id: true, displayName: true } }, assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } }, subtasks: { orderBy: { position: "asc" } }, attachments: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { id: true, displayName: true } } } } } });
+
+    if (dto.status && dto.status !== current.status) {
+      await this.recordActivity(id, identity.id, "STATUS_CHANGED", `Changed status from ${current.status} to ${dto.status}`, { from: current.status, to: dto.status });
+    }
+    if (dto.priority && dto.priority !== current.priority) {
+      await this.recordActivity(id, identity.id, "PRIORITY_CHANGED", `Changed priority from ${current.priority} to ${dto.priority}`, { from: current.priority, to: dto.priority });
+    }
+    if (dto.dueDate !== undefined) {
+      const oldDue = current.dueDate ? current.dueDate.toISOString().slice(0, 10) : null;
+      const newDue = dto.dueDate ? dto.dueDate.slice(0, 10) : null;
+      if (oldDue !== newDue) {
+        await this.recordActivity(id, identity.id, "DEADLINE_CHANGED", newDue ? `Updated deadline to ${newDue}` : "Removed deadline", { from: oldDue, to: newDue });
+      }
+    }
+    if (dto.title && dto.title !== current.title) {
+      await this.recordActivity(id, identity.id, "TITLE_UPDATED", `Renamed task to "${dto.title}"`);
+    }
+    if (dto.description !== undefined && dto.description !== current.description) {
+      await this.recordActivity(id, identity.id, "DESCRIPTION_UPDATED", "Updated task description");
+    }
+
+    return updated;
   }
 
   async createSubtask(identity: AdminIdentity, taskId: string, dto: CreateTaskSubtaskDto) {
     await this.ensureTaskAccess(identity, taskId);
     const position = await this.prisma.taskSubtask.count({ where: { taskId } });
-    return this.prisma.taskSubtask.create({ data: { taskId, title: dto.title, position } });
+    const subtask = await this.prisma.taskSubtask.create({ data: { taskId, title: dto.title, position } });
+    await this.recordActivity(taskId, identity.id, "SUBTASK_ADDED", `Added checklist item "${dto.title}"`);
+    return subtask;
   }
 
   async updateSubtask(identity: AdminIdentity, taskId: string, subtaskId: string, dto: UpdateTaskSubtaskDto) {
     await this.ensureTaskAccess(identity, taskId);
-    const subtask = await this.prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId }, select: { id: true } });
+    const subtask = await this.prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId }, select: { id: true, title: true, completed: true } });
     if (!subtask) throw new NotFoundException("Task checklist item not found.");
-    return this.prisma.taskSubtask.update({ where: { id: subtaskId }, data: dto });
+    const updated = await this.prisma.taskSubtask.update({ where: { id: subtaskId }, data: dto });
+    if (dto.completed !== undefined && dto.completed !== subtask.completed) {
+      await this.recordActivity(taskId, identity.id, "SUBTASK_TOGGLED", `${dto.completed ? "Completed" : "Reopened"} checklist item "${subtask.title}"`);
+    }
+    return updated;
   }
 
   async deleteSubtask(identity: AdminIdentity, taskId: string, subtaskId: string) {
     await this.ensureTaskAccess(identity, taskId);
-    const subtask = await this.prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId }, select: { id: true } });
+    const subtask = await this.prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId }, select: { id: true, title: true } });
     if (!subtask) throw new NotFoundException("Task checklist item not found.");
     await this.prisma.taskSubtask.delete({ where: { id: subtaskId } });
+    await this.recordActivity(taskId, identity.id, "SUBTASK_DELETED", `Removed checklist item "${subtask.title}"`);
     return { ok: true };
   }
 
@@ -103,7 +134,7 @@ export class TasksService {
     } catch {
       originalName = file.originalname;
     }
-    return this.prisma.taskAttachment.create({
+    const attachment = await this.prisma.taskAttachment.create({
       data: {
         taskId,
         createdById: identity.id,
@@ -116,6 +147,8 @@ export class TasksService {
         createdBy: { select: { id: true, displayName: true } },
       },
     });
+    await this.recordActivity(taskId, identity.id, "ATTACHMENT_ADDED", `Attached document "${originalName}"`);
+    return attachment;
   }
 
   async listAttachments(identity: AdminIdentity, taskId: string) {
@@ -161,7 +194,35 @@ export class TasksService {
       }
     }
     await this.prisma.taskAttachment.delete({ where: { id: attachmentId } });
+    await this.recordActivity(taskId, identity.id, "ATTACHMENT_DELETED", `Removed attachment "${attachment.fileName}"`);
     return { ok: true };
+  }
+
+  async listActivities(identity: AdminIdentity, taskId: string) {
+    await this.ensureTaskAccess(identity, taskId);
+    return this.prisma.taskActivity.findMany({
+      where: { taskId },
+      orderBy: { createdAt: "desc" },
+      include: {
+        actor: { select: { id: true, displayName: true } },
+      },
+    });
+  }
+
+  private async recordActivity(taskId: string, actorId: string, action: string, details: string, metadata?: Prisma.InputJsonValue) {
+    try {
+      await this.prisma.taskActivity.create({
+        data: {
+          taskId,
+          actorId,
+          action,
+          details,
+          ...(metadata !== undefined ? { metadata } : {}),
+        },
+      });
+    } catch (err) {
+      console.error("Failed to record task activity:", err);
+    }
   }
 
   private async ensureTaskAccess(identity: AdminIdentity, taskId: string) {
@@ -182,7 +243,7 @@ export class TasksService {
     const projectId = dto.projectId ?? await this.getDefaultProjectId(identity.id);
     const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
     if (!project) throw new BadRequestException("Selected project was not found.");
-    return this.prisma.task.create({
+    const task = await this.prisma.task.create({
       data: {
         projectId,
         createdById: identity.id,
@@ -199,6 +260,8 @@ export class TasksService {
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       },
     });
+    await this.recordActivity(task.id, identity.id, "TASK_CREATED", "Created this task");
+    return task;
   }
 
   async createCaseTask(identity: AdminIdentity, caseId: string, dto: CreateTaskDto) {
@@ -215,7 +278,7 @@ export class TasksService {
     const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
     if (!project) throw new BadRequestException("Selected project was not found.");
 
-    return this.prisma.task.create({
+    const task = await this.prisma.task.create({
       data: {
         projectId,
         studentCaseId: studentCase.id,
@@ -233,13 +296,15 @@ export class TasksService {
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       },
     });
+    await this.recordActivity(task.id, identity.id, "TASK_CREATED", `Created follow-up task for case ${studentCase.fullName}`);
+    return task;
   }
 
   async updateStatus(identity: AdminIdentity, id: string, dto: UpdateTaskStatusDto) {
-    const task = await this.prisma.task.findUnique({ where: { id }, select: { id: true } });
+    const task = await this.prisma.task.findUnique({ where: { id }, select: { id: true, status: true } });
     if (!task) throw new NotFoundException("Task not found.");
 
-    return this.prisma.task.update({
+    const updated = await this.prisma.task.update({
       where: { id },
       data: { status: dto.status },
       include: {
@@ -249,6 +314,12 @@ export class TasksService {
         assignees: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       },
     });
+
+    if (task.status !== dto.status) {
+      await this.recordActivity(id, identity.id, "STATUS_CHANGED", `Changed status from ${task.status} to ${dto.status}`, { from: task.status, to: dto.status });
+    }
+
+    return updated;
   }
 
   private async getDefaultProjectId(ownerId: string): Promise<string> {

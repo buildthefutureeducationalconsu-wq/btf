@@ -32,6 +32,11 @@ export class TasksController {
     return this.tasksService.listComments(request.adminIdentity!, id);
   }
 
+  @Get(":id/activities")
+  listActivities(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.tasksService.listActivities(request.adminIdentity!, id);
+  }
+
   @Post(":id/comments")
   createComment(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CreateTaskCommentDto) {
     return this.tasksService.createComment(request.adminIdentity!, id, dto);

@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
+  AlertCircle,
   ArrowLeft,
+  ArrowRightLeft,
+  CalendarDays,
   Check,
+  CheckSquare,
   Circle,
   Download,
   FileArchive,
   FileImage,
   FileSpreadsheet,
   FileText,
+  History,
   Loader2,
   MessageSquare,
   Paperclip,
   Plus,
+  Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { getApiUrl, requestApi } from "../lib/api.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
@@ -32,6 +39,14 @@ type Attachment = {
   createdAt: string;
   createdBy: { id: string; displayName: string };
 };
+type Activity = {
+  id: string;
+  action: string;
+  details: string;
+  metadata?: Record<string, unknown> | null;
+  createdAt: string;
+  actor: { id: string; displayName: string };
+};
 type Task = {
   id: string;
   title: string;
@@ -48,6 +63,7 @@ type Task = {
   subtasks: Subtask[];
   comments: Comment[];
   attachments: Attachment[];
+  activities: Activity[];
 };
 
 const stages: Array<[Status, string]> = [
@@ -107,6 +123,18 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatTimestamp(isoString: string): string {
+  const d = new Date(isoString);
+  const now = new Date();
+  const isToday = d.toDateString() === now.toDateString();
+  const timeStr = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (isToday) return `Today at ${timeStr}`;
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return `Yesterday at ${timeStr}`;
+  return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} at ${timeStr}`;
+}
+
 function getFileIcon(mime: string, name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   if (mime.includes("pdf") || ext === "pdf") {
@@ -127,6 +155,16 @@ function getFileIcon(mime: string, name: string) {
   return <Paperclip className="size-5 text-slate-400" />;
 }
 
+function getActivityIcon(action: string) {
+  if (action === "STATUS_CHANGED") return <ArrowRightLeft size={12} className="text-[#6722a2]" />;
+  if (action === "PRIORITY_CHANGED") return <AlertCircle size={12} className="text-amber-600" />;
+  if (action === "DEADLINE_CHANGED") return <CalendarDays size={12} className="text-sky-600" />;
+  if (action.startsWith("ATTACHMENT")) return <Paperclip size={12} className="text-emerald-600" />;
+  if (action.startsWith("SUBTASK")) return <CheckSquare size={12} className="text-blue-600" />;
+  if (action === "TASK_CREATED") return <Plus size={12} className="text-[#6722a2]" />;
+  return <History size={12} className="text-slate-400" />;
+}
+
 export function TaskDetailPage() {
   const { taskId = "" } = useParams();
   const navigate = useNavigate();
@@ -140,12 +178,18 @@ export function TaskDetailPage() {
   const [description, setDescription] = useState("");
   const [newSubtask, setNewSubtask] = useState("");
   const [comment, setComment] = useState("");
+  const [activeTab, setActiveTab] = useState<"COMMENTS" | "UPDATES">("COMMENTS");
+  const [feedSearch, setFeedSearch] = useState("");
 
   const load = useCallback(async () => {
     setError("");
     try {
       const result = await requestApi<Task>(`/tasks/${taskId}`);
-      setTask({ ...result, attachments: result.attachments ?? [] });
+      setTask({
+        ...result,
+        attachments: result.attachments ?? [],
+        activities: result.activities ?? [],
+      });
       setDescription(result.description ?? "");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load this task.");
@@ -168,6 +212,7 @@ export function TaskDetailPage() {
         body: JSON.stringify(fields),
       });
       setTask((current) => (current ? { ...current, ...updated } : updated));
+      await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save task changes.");
     } finally {
@@ -187,6 +232,7 @@ export function TaskDetailPage() {
       });
       setTask((current) => (current ? { ...current, subtasks: [...current.subtasks, item] } : current));
       setNewSubtask("");
+      await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not add checklist item.");
     } finally {
@@ -207,6 +253,7 @@ export function TaskDetailPage() {
       setTask((current) =>
         current ? { ...current, subtasks: current.subtasks.map((entry) => (entry.id === item.id ? updated : entry)) } : current,
       );
+      await load();
     }
   }
 
@@ -217,6 +264,7 @@ export function TaskDetailPage() {
       setTask((current) =>
         current ? { ...current, subtasks: current.subtasks.filter((entry) => entry.id !== item.id) } : current,
       );
+      await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not remove checklist item.");
     }
@@ -236,6 +284,7 @@ export function TaskDetailPage() {
       setTask((current) =>
         current ? { ...current, attachments: [newAttachment, ...(current.attachments ?? [])] } : current,
       );
+      await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not upload file.");
     } finally {
@@ -272,6 +321,7 @@ export function TaskDetailPage() {
       setTask((current) =>
         current ? { ...current, attachments: current.attachments.filter((item) => item.id !== attachment.id) } : current,
       );
+      await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not delete attachment.");
     }
@@ -308,8 +358,21 @@ export function TaskDetailPage() {
 
   const completed = task.subtasks.filter((item) => item.completed).length;
 
+  const filteredComments = (task.comments || []).filter((entry) => {
+    if (!feedSearch.trim()) return true;
+    const q = feedSearch.toLowerCase();
+    return entry.body.toLowerCase().includes(q) || entry.author.displayName.toLowerCase().includes(q);
+  });
+
+  const filteredActivities = (task.activities || []).filter((act) => {
+    if (!feedSearch.trim()) return true;
+    const q = feedSearch.toLowerCase();
+    return act.details.toLowerCase().includes(q) || act.actor.displayName.toLowerCase().includes(q);
+  });
+
   return (
     <main className="-mx-4 min-h-[calc(100dvh-68px)] bg-[#f7f3eb] sm:-mx-6 lg:-mx-8">
+      {/* Top Header */}
       <header className="border-b border-[#e7dfd3] bg-[#f7f3eb] px-4 py-5 sm:px-7 lg:px-10">
         <div className="mx-auto max-w-[1500px]">
           <div className="flex items-start justify-between gap-4">
@@ -428,6 +491,7 @@ export function TaskDetailPage() {
         </div>
       </header>
 
+      {/* Main Grid: Left Details + Right Feed */}
       <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 sm:px-7 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,.85fr)] lg:px-10 lg:py-7">
         <div className="space-y-5">
           {/* Description Section */}
@@ -636,57 +700,188 @@ export function TaskDetailPage() {
           </section>
         </div>
 
-        {/* Right column: Comments & updates */}
-        <section className="flex min-h-[440px] flex-col overflow-hidden rounded-2xl border border-[#e7dfd3] bg-[#fcfaf6]">
-          <header className="flex items-center gap-2 border-b border-[#e7dfd3] px-4 py-4">
-            <MessageSquare size={16} className="text-[#6722a2]" />
-            <h2 className="font-bold">Comments & updates</h2>
-            <span className="ml-auto text-xs text-slate-400">{task.comments.length}</span>
+        {/* Right column: Comments vs Updates (Audit Trail) */}
+        <section className="flex min-h-[520px] flex-col overflow-hidden rounded-2xl border border-[#e7dfd3] bg-[#fcfaf6]">
+          {/* Two-tab Switcher Header */}
+          <header className="border-b border-[#e7dfd3] bg-white px-4 pt-3.5">
+            <div className="flex items-center gap-6">
+              <button
+                type="button"
+                onClick={() => setActiveTab("COMMENTS")}
+                className={`relative pb-3 text-xs font-bold uppercase tracking-wider transition ${
+                  activeTab === "COMMENTS"
+                    ? "text-[#6722a2]"
+                    : "text-slate-400 hover:text-slate-600"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <MessageSquare size={14} />
+                  <span>Comments</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      activeTab === "COMMENTS" ? "bg-violet-100 text-[#6722a2]" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {task.comments.length}
+                  </span>
+                </span>
+                {activeTab === "COMMENTS" && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#6722a2]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("UPDATES")}
+                className={`relative pb-3 text-xs font-bold uppercase tracking-wider transition ${
+                  activeTab === "UPDATES"
+                    ? "text-[#6722a2]"
+                    : "text-slate-400 hover:text-slate-600"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <History size={14} />
+                  <span>Updates</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      activeTab === "UPDATES" ? "bg-violet-100 text-[#6722a2]" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {task.activities?.length || 0}
+                  </span>
+                </span>
+                {activeTab === "UPDATES" && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#6722a2]" />
+                )}
+              </button>
+            </div>
+
+            {/* Search input for Comments or Updates */}
+            <div className="pb-3 pt-2">
+              <label className="flex h-8 items-center gap-2 rounded-lg border border-slate-200 bg-[#fcfaf6] px-2.5 text-slate-400 transition focus-within:border-violet-300 focus-within:bg-white">
+                <Search size={13} />
+                <input
+                  type="text"
+                  value={feedSearch}
+                  onChange={(e) => setFeedSearch(e.target.value)}
+                  placeholder={activeTab === "COMMENTS" ? "Search team comments…" : "Search audit trail history…"}
+                  className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
+                />
+                {feedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setFeedSearch("")}
+                    className="text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </label>
+            </div>
           </header>
-          <div className="min-h-48 flex-1 space-y-3 overflow-y-auto p-4">
-            {task.comments.length ? (
-              task.comments.map((entry) => (
-                <article key={entry.id} className="rounded-xl border border-[#e7dfd3] bg-white p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold">{entry.author.displayName}</span>
-                    <time className="text-[10px] text-slate-400">{new Date(entry.createdAt).toLocaleString()}</time>
+
+          {/* Tab 1: COMMENTS */}
+          {activeTab === "COMMENTS" ? (
+            <>
+              <div className="min-h-48 flex-1 space-y-3 overflow-y-auto p-4">
+                {filteredComments.length ? (
+                  filteredComments.map((entry) => (
+                    <article key={entry.id} className="rounded-xl border border-[#e7dfd3] bg-white p-3.5 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="grid size-6 place-items-center rounded-full bg-violet-100 text-[10px] font-bold text-[#6722a2]">
+                            {getInitials(entry.author.displayName)}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-900">{entry.author.displayName}</span>
+                        </div>
+                        <time className="text-[10px] text-slate-400">{formatTimestamp(entry.createdAt)}</time>
+                      </div>
+                      <p className="mt-2 pl-8 whitespace-pre-wrap text-sm leading-6 text-slate-600">{entry.body}</p>
+                    </article>
+                  ))
+                ) : (
+                  <div className="grid h-full min-h-48 place-items-center text-center">
+                    <div>
+                      <Circle size={22} className="mx-auto text-slate-300" />
+                      <p className="mt-2 text-sm font-medium text-slate-600">
+                        {feedSearch ? "No comments match your search" : "No comments yet"}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {feedSearch ? "Try searching with different terms." : "Share a note or update with the team working on this task."}
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">{entry.body}</p>
-                </article>
-              ))
-            ) : (
-              <div className="grid h-full min-h-48 place-items-center text-center">
-                <div>
-                  <Circle size={22} className="mx-auto text-slate-300" />
-                  <p className="mt-2 text-sm font-medium text-slate-600">No comments yet</p>
-                  <p className="mt-1 text-xs text-slate-400">Share a note with the team working on this task.</p>
-                </div>
+                )}
               </div>
-            )}
-          </div>
-          <form onSubmit={(event) => void postComment(event)} className="flex items-end gap-2 border-t border-[#e7dfd3] bg-white p-3">
-            <label className="sr-only" htmlFor="task-comment">
-              Write a comment
-            </label>
-            <textarea
-              id="task-comment"
-              value={comment}
-              onChange={(event) => setComment(event.target.value)}
-              rows={2}
-              maxLength={4000}
-              placeholder="Write a comment…"
-              className="min-h-10 flex-1 resize-y rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-violet-400"
-            />
-            <button
-              disabled={!comment.trim()}
-              className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-slate-950 disabled:opacity-50"
-            >
-              Send
-            </button>
-          </form>
+
+              {/* Comment Post Form */}
+              <form
+                onSubmit={(event) => void postComment(event)}
+                className="flex items-end gap-2 border-t border-[#e7dfd3] bg-white p-3"
+              >
+                <label className="sr-only" htmlFor="task-comment">
+                  Write a comment
+                </label>
+                <textarea
+                  id="task-comment"
+                  value={comment}
+                  onChange={(event) => setComment(event.target.value)}
+                  rows={2}
+                  maxLength={4000}
+                  placeholder="Write a comment or note for the team…"
+                  className="min-h-10 flex-1 resize-y rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-violet-400"
+                />
+                <button
+                  disabled={!comment.trim()}
+                  className="rounded-xl bg-[#6722a2] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#581c87] disabled:opacity-50"
+                >
+                  Send
+                </button>
+              </form>
+            </>
+          ) : (
+            /* Tab 2: UPDATES (AUDIT TRAIL) */
+            <div className="min-h-48 flex-1 overflow-y-auto p-4">
+              {filteredActivities.length ? (
+                <div className="relative pl-6 before:absolute before:bottom-3 before:left-2.5 before:top-3 before:w-0.5 before:bg-slate-200">
+                  <div className="space-y-3.5">
+                    {filteredActivities.map((act) => (
+                      <div key={act.id} className="relative flex items-start gap-2.5">
+                        <div className="absolute -left-6 mt-0.5 grid size-5 -translate-x-1/2 place-items-center rounded-full border-2 border-white bg-slate-100 shadow-xs">
+                          {getActivityIcon(act.action)}
+                        </div>
+                        <div className="min-w-0 flex-1 rounded-xl border border-[#e7dfd3] bg-white p-3 shadow-2xs">
+                          <p className="text-xs leading-5 text-slate-800">
+                            <strong className="font-semibold text-slate-900">{act.actor.displayName}</strong>{" "}
+                            <span className="text-slate-600">{act.details}</span>
+                          </p>
+                          <time className="mt-1 block text-[10px] text-slate-400">
+                            {formatTimestamp(act.createdAt)}
+                          </time>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid h-full min-h-48 place-items-center text-center">
+                  <div>
+                    <History size={22} className="mx-auto text-slate-300" />
+                    <p className="mt-2 text-sm font-medium text-slate-600">
+                      {feedSearch ? "No activity matches your search" : "No updates recorded yet"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Changes to status, deadlines, checklist, and attachments will automatically appear here.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </div>
 
+      {/* Footer */}
       <footer className="mx-auto flex max-w-[1500px] items-center justify-between gap-3 px-4 pb-6 text-[11px] text-slate-400 sm:px-7 lg:px-10">
         <span>
           Created {new Date(task.createdAt).toLocaleDateString()} by {task.createdBy.displayName}
