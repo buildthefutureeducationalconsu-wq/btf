@@ -12,7 +12,6 @@ import {
   ListTodo,
   MessageSquare,
   Plus,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { requestApi } from "../lib/api.js";
@@ -188,7 +187,7 @@ export function HomePage() {
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-6">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-[#6722a2]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-white/50 px-2.5 py-0.5 text-xs font-semibold text-[#6722a2]">
                BTF Command Center
             </span>
             <span className="text-xs text-slate-400">· {todayStr}</span>

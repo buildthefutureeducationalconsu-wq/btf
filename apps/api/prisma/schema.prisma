@@ -141,6 +141,8 @@ model UserProfile {
   passwordHash   String?         @map("password_hash") @db.VarChar(255)
   role           UserRole        @default(STAFF)
   isActive       Boolean         @default(true) @map("is_active")
+  avatarColor    String?         @map("avatar_color") @db.VarChar(32)
+  preferences    Json?           @default("{}")
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   ownedProjects  Project[]       @relation("ProjectOwner")
@@ -173,6 +175,15 @@ model AdminSession {
   @@index([userId, expiresAt])
   @@index([expiresAt])
   @@map("admin_sessions")
+  @@schema("identity")
+}
+
+model WorkspaceSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("workspace_settings")
   @@schema("identity")
 }
 

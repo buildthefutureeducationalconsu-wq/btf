@@ -15,10 +15,6 @@ const tabs = [
   { label: "Analytics", to: "/admin/connect/analytics" },
 ];
 
-const otherNavigation = [
-  { label: "Settings", icon: Settings },
-];
-
 export function ConnectLayout() {
   const { user, checking } = useAdminSession();
   const navigate = useNavigate();
@@ -74,11 +70,7 @@ export function ConnectLayout() {
           <NavLink to="/admin/tasks" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/tasks") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookOpen size={17} /> Tasks</NavLink>
           <NavLink to="/admin/chat" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/chat") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><MessageSquare size={17} /> Chat</NavLink>
           {user.role === "ADMIN" && <NavLink to="/admin/team" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/team") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Users size={17} /> Team</NavLink>}
-          {otherNavigation.map(({ label, icon: Icon }) => (
-            <button key={label} type="button" disabled className="flex min-h-10 w-full cursor-not-allowed items-center gap-3 rounded-xl px-3 text-left text-sm text-white/45" title={`${label} is not available yet`}>
-              <Icon size={17} /> {label}
-            </button>
-          ))}
+          <NavLink to="/admin/settings" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/settings") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Settings size={17} /> Settings</NavLink>
         </nav>
 
         <div className={`mt-auto rounded-2xl border border-white/10 bg-white/[0.04] ${sidebarCollapsed ? "p-2" : "p-3"}`}>
@@ -113,7 +105,14 @@ export function ConnectLayout() {
               </button>
               {profileOpen && <div className="absolute right-0 top-12 z-30 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
                 <p className="truncate text-sm font-semibold">{user.displayName}</p><p className="truncate text-xs text-slate-500">{user.email}</p>
-                <button className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-700 hover:bg-slate-50" onClick={() => void signOut()}><LogOut size={15} /> Sign out</button>
+                <Link
+                  to="/admin/settings"
+                  onClick={() => setProfileOpen(false)}
+                  className="mt-3 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                >
+                  <Settings size={15} /> Workspace Settings
+                </Link>
+                <button className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-700 hover:bg-slate-50" onClick={() => void signOut()}><LogOut size={15} /> Sign out</button>
               </div>}
             </div>
           </div>
