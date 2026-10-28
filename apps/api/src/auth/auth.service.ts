@@ -35,6 +35,7 @@ export class AuthService {
         email: user.email,
         displayName: user.displayName,
         role: user.role,
+        permissions: user.permissions,
       },
     };
   }
@@ -49,7 +50,7 @@ export class AuthService {
       where: { tokenHash: hashSessionToken(token) },
       include: {
         user: {
-          select: { id: true, email: true, displayName: true, role: true, isActive: true },
+          select: { id: true, email: true, displayName: true, role: true, isActive: true, permissions: true },
         },
       },
     });
@@ -63,6 +64,7 @@ export class AuthService {
       email: session.user.email,
       displayName: session.user.displayName,
       role: session.user.role,
+      permissions: session.user.permissions,
     };
   }
 }

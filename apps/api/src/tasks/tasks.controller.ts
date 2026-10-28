@@ -2,13 +2,16 @@ import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPip
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import { WorkspacePermissionGuard } from "../auth/workspace-permission.guard.js";
+import { WorkspaceModuleAccess } from "../auth/workspace-permissions.js";
 import type { AdminRequest } from "../auth/auth.types.js";
 import { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, CreateTaskTimeEntryDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
 import { TasksService } from "./tasks.service.js";
 import { taskAttachmentStorage } from "./tasks.storage.js";
 
 @Controller("tasks")
-@UseGuards(AdminSessionGuard)
+@UseGuards(AdminSessionGuard, WorkspacePermissionGuard)
+@WorkspaceModuleAccess("TASKS")
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 

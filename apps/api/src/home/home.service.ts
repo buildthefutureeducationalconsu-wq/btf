@@ -11,6 +11,11 @@ export class HomeService {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const canView = (module: string) => identity.role === UserRole.ADMIN ||
+      identity.permissions.includes(`${module}_VIEW`) || identity.permissions.includes(`${module}_MANAGE`);
+    const canViewTasks = canView("TASKS");
+    const canViewCases = canView("CASES");
+    const canViewChat = canView("CHAT");
 
     const [
       myTasks,
@@ -21,7 +26,7 @@ export class HomeService {
       recentChatMessages,
     ] = await Promise.all([
       // 1. User's pending tasks (or all active tasks if admin)
-      this.prisma.task.findMany({
+      canViewTasks ? this.prisma.task.findMany({
         where: {
           status: { not: TaskStatus.READY },
           ...(identity.role === UserRole.STAFF
@@ -36,10 +41,10 @@ export class HomeService {
           assignees: { include: { user: { select: { id: true, displayName: true } } } },
           subtasks: { orderBy: { position: "asc" } },
         },
-      }),
+      }) : Promise.resolve([] as any[]),
 
       // 2. Time logged today by current user
-      this.prisma.taskTimeEntry.findMany({
+      canViewTasks ? this.prisma.taskTimeEntry.findMany({
         where: {
           userId: identity.id,
           createdAt: { gte: startOfToday, lte: endOfToday },
@@ -48,10 +53,10 @@ export class HomeService {
           task: { select: { id: true, title: true, project: { select: { name: true } } } },
         },
         orderBy: { createdAt: "desc" },
-      }),
+      }) : Promise.resolve([] as any[]),
 
       // 3. Student cases requiring active attention
-      this.prisma.studentCase.findMany({
+      canViewCases ? this.prisma.studentCase.findMany({
         where: {
           stage: {
             in: [
@@ -76,20 +81,20 @@ export class HomeService {
           owner: { select: { id: true, displayName: true } },
           tasks: { select: { id: true, status: true } },
         },
-      }),
+      }) : Promise.resolve([] as any[]),
 
       // 4. Recent team activities
-      this.prisma.taskActivity.findMany({
+      canViewTasks ? this.prisma.taskActivity.findMany({
         orderBy: { createdAt: "desc" },
         take: 8,
         include: {
           actor: { select: { id: true, displayName: true } },
           task: { select: { id: true, title: true, project: { select: { name: true } } } },
         },
-      }),
+      }) : Promise.resolve([] as any[]),
 
       // 5. Active team members & their workload
-      this.prisma.userProfile.findMany({
+      canViewTasks ? this.prisma.userProfile.findMany({
         where: { isActive: true },
         select: {
           id: true,
@@ -102,10 +107,10 @@ export class HomeService {
           },
         },
         orderBy: { displayName: "asc" },
-      }),
+      }) : Promise.resolve([] as any[]),
 
       // 6. Recent public scrum / general messages
-      this.prisma.chatMessage.findMany({
+      canViewChat ? this.prisma.chatMessage.findMany({
         where: {
           channel: { isDirect: false },
         },
@@ -115,7 +120,7 @@ export class HomeService {
           sender: { select: { displayName: true } },
           channel: { select: { name: true } },
         },
-      }),
+      }) : Promise.resolve([] as any[]),
     ]);
 
     const myMinutesToday = todayTimeEntries.reduce((sum, te) => sum + te.durationMinutes, 0);

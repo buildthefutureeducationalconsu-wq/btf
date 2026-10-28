@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { Activity as ActivityIcon, ArrowUpRight, CalendarDays, FileSpreadsheet, Paperclip, Plus, Search, UserRound } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
+import { hasPermission } from "../auth/permissions.js";
 import { CreateTaskDialog } from "./CreateTaskDialog.js";
 import { ReportExportModal } from "./ReportExportModal.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.js";
@@ -37,6 +38,7 @@ function initials(name: string) { return name.split(/\s+/).slice(0, 2).map((part
 export function ActivityPage() {
   const { user } = useAdminSession();
   const navigate = useNavigate();
+  const canManageTasks = Boolean(user && hasPermission(user, "TASKS", "MANAGE"));
   const [tasks, setTasks] = useState<ActivityTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -83,7 +85,7 @@ export function ActivityPage() {
         <div className="flex items-center gap-3"><h1 className="text-xl font-semibold tracking-tight text-slate-900">Activity</h1><div className="flex items-center rounded-full bg-[#eeece9] p-1" aria-label="Task view"><button type="button" onClick={() => setView("LIST")} className={`rounded-full px-3 py-1.5 text-xs ${view === "LIST" ? "bg-white font-semibold text-slate-900 shadow-sm" : "text-slate-600"}`}>List</button><button type="button" onClick={() => setView("BOARD")} className={`rounded-full px-3 py-1.5 text-xs ${view === "BOARD" ? "bg-[#211e24] font-semibold text-white shadow-sm" : "text-slate-600"}`}>Board</button></div></div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setShowReports(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm"><FileSpreadsheet size={16} className="text-emerald-600" /> Reports & Export</button>
-          {user?.role === "ADMIN" && <button type="button" onClick={() => setShowCreate(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#f58220] px-4 text-sm font-semibold text-white hover:bg-[#e87515]"><Plus size={16} /> Add task</button>}
+          {canManageTasks && <button type="button" onClick={() => setShowCreate(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#f58220] px-4 text-sm font-semibold text-white hover:bg-[#e87515]"><Plus size={16} /> Add task</button>}
         </div>
       </header>
       <div className="flex flex-col gap-3 border-b border-[#e9e4dd] bg-[#fbfaf8] px-4 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
@@ -95,9 +97,9 @@ export function ActivityPage() {
         <div className="overflow-x-auto overscroll-x-contain px-4 py-3 sm:px-6 lg:px-8"><div className="grid min-h-[calc(100vh-175px)] min-w-[960px] grid-cols-4 items-start gap-4 xl:min-w-0">
           {columns.map((column) => {
             const columnTasks = visibleTasks.filter((task) => task.status === column.status);
-            return <section key={column.status} aria-label={`${column.title}, ${columnTasks.length} tasks`} onDragOver={(event) => { event.preventDefault(); setDragOverStatus(column.status); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOverStatus(null); }} onDrop={(event) => { event.preventDefault(); const taskId = event.dataTransfer.getData("text/task-id"); const dragged = tasks.find((task) => task.id === taskId); setDragOverStatus(null); if (dragged && dragged.status !== column.status) void updateStatus(dragged, column.status); }} className={`min-h-[420px] rounded-xl px-0.5 transition-colors ${dragOverStatus === column.status ? "bg-violet-50/70 ring-1 ring-violet-200" : ""}`}>
+            return <section key={column.status} aria-label={`${column.title}, ${columnTasks.length} tasks`} onDragOver={(event) => { if (canManageTasks) { event.preventDefault(); setDragOverStatus(column.status); } }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOverStatus(null); }} onDrop={(event) => { if (!canManageTasks) return; event.preventDefault(); const taskId = event.dataTransfer.getData("text/task-id"); const dragged = tasks.find((task) => task.id === taskId); setDragOverStatus(null); if (dragged && dragged.status !== column.status) void updateStatus(dragged, column.status); }} className={`min-h-[420px] rounded-xl px-0.5 transition-colors ${dragOverStatus === column.status ? "bg-violet-50/70 ring-1 ring-violet-200" : ""}`}>
               <header className="flex items-center justify-between border-b border-[#e7e2dc] px-1 pb-3"><div className="flex items-center gap-2"><h2 className="text-sm font-semibold text-slate-800">{column.title}</h2><span className="rounded-full bg-[#eeece9] px-2 py-0.5 text-[10px] font-semibold text-slate-500">{columnTasks.length}</span></div><span className={`size-2 rounded-full ${column.status === "READY" ? "bg-emerald-500" : column.status === "REVIEW" ? "bg-orange-500" : column.status === "IN_PROGRESS" ? "bg-violet-500" : "bg-slate-300"}`} /></header>
-              <ul className="space-y-2">{columnTasks.map((task) => <li key={task.id}><ActivityTaskCard task={task} draggable={workingId !== task.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/task-id", task.id); }} onDragEnd={() => setDragOverStatus(null)} onOpen={() => navigate(`/admin/tasks/${task.id}`)} /></li>)}</ul>
+              <ul className="space-y-2">{columnTasks.map((task) => <li key={task.id}><ActivityTaskCard task={task} draggable={canManageTasks && workingId !== task.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/task-id", task.id); }} onDragEnd={() => setDragOverStatus(null)} onOpen={() => navigate(`/admin/tasks/${task.id}`)} /></li>)}</ul>
               {!columnTasks.length && <p className="px-2 py-5 text-[11px] text-slate-400">No tasks</p>}
             </section>;
           })}

@@ -1,11 +1,14 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import { WorkspacePermissionGuard } from "../auth/workspace-permission.guard.js";
+import { WorkspaceModuleAccess } from "../auth/workspace-permissions.js";
 import type { AdminRequest } from "../auth/auth.types.js";
 import { CreateResearchEntryDto, ImportResearchDto, UpdateResearchEntryDto } from "./research.dto.js";
 import { ResearchService } from "./research.service.js";
 
 @Controller("research")
-@UseGuards(AdminSessionGuard)
+@UseGuards(AdminSessionGuard, WorkspacePermissionGuard)
+@WorkspaceModuleAccess("RESEARCH")
 export class ResearchController {
   constructor(private readonly researchService: ResearchService) {}
 

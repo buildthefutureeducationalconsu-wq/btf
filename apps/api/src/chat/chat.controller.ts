@@ -1,11 +1,14 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from "@nestjs/common";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import { WorkspacePermissionGuard } from "../auth/workspace-permission.guard.js";
+import { WorkspaceModuleAccess } from "../auth/workspace-permissions.js";
 import type { AdminRequest } from "../auth/auth.types.js";
 import { ChatService } from "./chat.service.js";
 import { CreateChannelDto, CreateDirectMessageDto, SendChatMessageDto, ToggleReactionDto } from "./chat.dto.js";
 
 @Controller("chat")
-@UseGuards(AdminSessionGuard)
+@UseGuards(AdminSessionGuard, WorkspacePermissionGuard)
+@WorkspaceModuleAccess("CHAT")
 export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 

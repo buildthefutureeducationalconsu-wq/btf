@@ -140,6 +140,7 @@ model UserProfile {
   displayName    String          @map("display_name") @db.VarChar(160)
   passwordHash   String?         @map("password_hash") @db.VarChar(255)
   role           UserRole        @default(STAFF)
+  permissions    String[]        @default([])
   isActive       Boolean         @default(true) @map("is_active")
   avatarColor    String?         @map("avatar_color") @db.VarChar(32)
   preferences    Json?           @default("{}")

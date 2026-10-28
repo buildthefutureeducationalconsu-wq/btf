@@ -23,4 +23,9 @@ export class TeamController {
   updateMember(@Param("id", new ParseUUIDPipe()) id: string, @Body() dto: UpdateTeamMemberDto) {
     return this.teamService.updateMember(id, dto);
   }
+
+  @Post("members/:id/reset-password")
+  resetMemberPassword(@Param("id", new ParseUUIDPipe()) id: string) {
+    return this.teamService.resetMemberPassword(id);
+  }
 }

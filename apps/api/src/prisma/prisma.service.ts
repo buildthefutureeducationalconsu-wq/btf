@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.js";
 
@@ -13,7 +13,21 @@ function databaseUrl(): string {
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    const adapter = new PrismaPg({ connectionString: databaseUrl() });
+    const logger = new Logger(PrismaService.name);
+    const adapter = new PrismaPg(
+      {
+        connectionString: databaseUrl(),
+        // Give Neon time to wake a suspended free-tier compute, while bounding
+        // the time an API request can wait for a new database connection.
+        connectionTimeoutMillis: 15_000,
+        idleTimeoutMillis: 30_000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
+      },
+      {
+        onPoolError: (error) => logger.warn(`Postgres pool connection error: ${error.message}`),
+      },
+    );
     super({ adapter });
   }
 

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { requestApi } from "../lib/api.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
+import { hasPermission } from "../auth/permissions.js";
 
 export type NotificationItem = {
   id: string;
@@ -45,6 +46,8 @@ function formatRelativeTime(iso: string): string {
 
 export function NotificationCenter() {
   const { user } = useAdminSession();
+  const canViewTasks = Boolean(user && hasPermission(user, "TASKS"));
+  const canManageTasks = Boolean(user && hasPermission(user, "TASKS", "MANAGE"));
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -56,6 +59,7 @@ export function NotificationCenter() {
   const popoverRef = useRef<HTMLDivElement>(null);
 
   async function handleDispatchDeadlineEmails() {
+    if (!canManageTasks) return;
     setDispatching(true);
     setDispatchStatus(null);
     try {
@@ -90,6 +94,7 @@ export function NotificationCenter() {
 
   // Fetch feed from backend
   async function fetchFeed() {
+    if (!canViewTasks) return;
     setLoading(true);
     try {
       const feed = await requestApi<NotificationItem[]>("/tasks/notifications/feed");
@@ -102,13 +107,14 @@ export function NotificationCenter() {
   }
 
   useEffect(() => {
+    if (!canViewTasks) return;
     void fetchFeed();
     // Poll every 90 seconds
     const interval = setInterval(() => {
       void fetchFeed();
     }, 90000);
     return () => clearInterval(interval);
-  }, []);
+  }, [canViewTasks]);
 
   // Close on outside click
   useEffect(() => {
@@ -164,6 +170,8 @@ export function NotificationCenter() {
     }
     return items;
   }, [filter, items, readIds]);
+
+  if (!canViewTasks) return null;
 
   return (
     <div className="relative" ref={popoverRef}>
@@ -327,7 +335,7 @@ export function NotificationCenter() {
             <span className="text-[11px] font-medium text-slate-500 truncate max-w-[170px]">
               {dispatchStatus || "Updated live · 24h warnings"}
             </span>
-            <button
+            {canManageTasks && <button
               type="button"
               disabled={dispatching}
               onClick={handleDispatchDeadlineEmails}
@@ -336,7 +344,7 @@ export function NotificationCenter() {
             >
               <Send size={11} />
               {dispatching ? "Checking…" : "Trigger Emails"}
-            </button>
+            </button>}
           </div>
         </div>
       )}

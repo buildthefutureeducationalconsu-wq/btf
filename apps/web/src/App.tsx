@@ -1,5 +1,4 @@
 import { Navigate, Route, Routes } from "react-router";
-import { BtfLogo } from "./components/BtfLogo.js";
 import { AdminLoginPage } from "./auth/AdminLoginPage.js";
 import { ConnectStaffPage } from "./connect/ConnectStaffPage.js";
 import { ConnectLayout } from "./connect/ConnectLayout.js";
@@ -17,18 +16,6 @@ import { TaskDetailPage } from "./workspace/TaskDetailPage.js";
 import { ChatPage } from "./chat/ChatPage.js";
 import { HomePage } from "./workspace/HomePage.js";
 import { SettingsPage } from "./workspace/SettingsPage.js";
-
-function Welcome() {
-  return (
-    <main className="grid min-h-screen place-items-center bg-[#f6f3f8] px-6 text-center text-slate-700">
-      <div className="max-w-md">
-        <BtfLogo className="mx-auto h-20 w-[260px]" />
-        <h1 className="mt-4 text-2xl font-bold">BTF Connect</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-500">Staff smart-card profiles will open here when someone taps or scans a card.</p>
-      </div>
-    </main>
-  );
-}
 
 export default function App() {
   return (
@@ -58,8 +45,8 @@ export default function App() {
       <Route path="/admin/settings" element={<ConnectLayout />}><Route index element={<SettingsPage />} /></Route>
       <Route path="/admin/staff" element={<Navigate to="/admin/connect/staff" replace />} />
       <Route path="/admin" element={<Navigate to="/admin/home" replace />} />
-      <Route path="/" element={<Welcome />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/" element={<Navigate to="/admin" replace />} />
+      <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
   );
 }

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
-import { AdminOnlyGuard } from "../auth/admin-only.guard.js";
+import { WorkspacePermissionGuard } from "../auth/workspace-permission.guard.js";
+import { WorkspaceModuleAccess } from "../auth/workspace-permissions.js";
 import {
   CreateCardDto,
   CreateConnectEventDto,
@@ -14,7 +15,8 @@ import {
 import { ConnectAdminService } from "./connect-admin.service.js";
 
 @Controller("connect/admin")
-@UseGuards(AdminSessionGuard, AdminOnlyGuard)
+@UseGuards(AdminSessionGuard, WorkspacePermissionGuard)
+@WorkspaceModuleAccess("CONNECT")
 export class ConnectAdminController {
   constructor(private readonly connectAdminService: ConnectAdminService) {}
 

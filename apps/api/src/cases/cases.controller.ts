@@ -1,12 +1,15 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import { WorkspacePermissionGuard } from "../auth/workspace-permission.guard.js";
+import { WorkspaceModuleAccess } from "../auth/workspace-permissions.js";
 import type { AdminRequest } from "../auth/auth.types.js";
 import { AddCaseProgramDto, CreateStudentCaseDto, UpdateCaseProgramDto, UpdateStudentCaseDto } from "./cases.dto.js";
 import { CreateTaskDto } from "../tasks/tasks.dto.js";
 import { CasesService } from "./cases.service.js";
 
 @Controller("cases")
-@UseGuards(AdminSessionGuard)
+@UseGuards(AdminSessionGuard, WorkspacePermissionGuard)
+@WorkspaceModuleAccess("CASES")
 export class CasesController {
   constructor(private readonly casesService: CasesService) {}
 

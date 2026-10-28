@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { AdminOnlyGuard } from "./admin-only.guard.js";
 import { AdminSessionGuard } from "./admin-session.guard.js";
 import type { AdminRequest } from "./auth.types.js";
 import { ChangePasswordDto, UpdatePreferencesDto, UpdateProfileDto, UpdateWorkspaceSettingsDto } from "./settings.dto.js";
@@ -30,6 +31,7 @@ export class SettingsController {
   }
 
   @Patch("workspace")
+  @UseGuards(AdminOnlyGuard)
   updateWorkspaceSettings(@Req() request: AdminRequest, @Body() dto: UpdateWorkspaceSettingsDto) {
     return this.settingsService.updateWorkspaceSettings(request.adminIdentity!, dto);
   }

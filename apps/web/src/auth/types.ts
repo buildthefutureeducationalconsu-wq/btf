@@ -3,4 +3,5 @@ export type AdminUser = {
   email: string;
   displayName: string;
   role: "ADMIN" | "STAFF";
+  permissions: string[];
 };

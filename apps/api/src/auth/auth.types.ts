@@ -6,6 +6,7 @@ export type AdminIdentity = {
   email: string;
   displayName: string;
   role: UserRole;
+  permissions: string[];
 };
 
 export type AdminRequest = Request & { adminIdentity?: AdminIdentity };

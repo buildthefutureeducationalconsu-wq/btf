@@ -1,5 +1,8 @@
 import { Transform } from "class-transformer";
-import { IsBoolean, IsEmail, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { PERMISSION_OPTIONS } from "./workspace-permissions.js";
+
+const validPermissions = PERMISSION_OPTIONS.flatMap(({ module }) => module === "HOME" ? [`${module}_VIEW`] : [`${module}_VIEW`, `${module}_MANAGE`]);
 
 export class CreateTeamMemberDto {
   @Transform(({ value }) => typeof value === "string" ? value.trim().toLowerCase() : value)
@@ -23,4 +26,11 @@ export class UpdateTeamMemberDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(validPermissions.length)
+  @ArrayUnique()
+  @IsIn(validPermissions, { each: true })
+  permissions?: string[];
 }

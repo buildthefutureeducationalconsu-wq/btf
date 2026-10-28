@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Activity, BookOpen, BriefcaseBusiness, ChevronDown, CircleHelp, FolderKanban, Home, LogOut, Menu, MessageSquare, Search, Settings, Users, X, BookMarked, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { BtfLogo } from "../components/BtfLogo.js";
 import { useAdminSession } from "../auth/useAdminSession.js";
+import { hasPermission } from "../auth/permissions.js";
 import { requestApi } from "../lib/api.js";
 import { NotificationCenter } from "./NotificationCenter.js";
 
@@ -25,10 +26,21 @@ export function ConnectLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const showConnectTabs = location.pathname.startsWith("/admin/connect");
 
-  useEffect(() => {
-    const adminOnlySection = showConnectTabs || location.pathname.startsWith("/admin/team") || location.pathname.startsWith("/admin/projects");
-    if (!checking && user?.role === "STAFF" && adminOnlySection) navigate("/admin/home", { replace: true });
-  }, [checking, location.pathname, navigate, showConnectTabs, user?.role]);
+  const requiredModule = location.pathname.startsWith("/admin/connect") ? "CONNECT"
+    : location.pathname.startsWith("/admin/projects") ? "PROJECTS"
+    : location.pathname.startsWith("/admin/research") ? "RESEARCH"
+    : location.pathname.startsWith("/admin/cases") ? "CASES"
+    : location.pathname.startsWith("/admin/chat") ? "CHAT"
+    : location.pathname.startsWith("/admin/tasks") || location.pathname.startsWith("/admin/activity") ? "TASKS"
+    : location.pathname.startsWith("/admin/home") ? "HOME" : null;
+  const hasPageAccess = user && (!requiredModule || hasPermission(user, requiredModule)) &&
+    (!location.pathname.startsWith("/admin/team") || user.role === "ADMIN");
+  const fallbackPath = user && hasPermission(user, "HOME") ? "/admin/home"
+    : user && hasPermission(user, "TASKS") ? "/admin/activity"
+    : user && hasPermission(user, "RESEARCH") ? "/admin/research"
+    : user && hasPermission(user, "CASES") ? "/admin/cases"
+    : user && hasPermission(user, "CONNECT") ? "/admin/connect/overview"
+    : "/admin/settings";
 
   async function signOut() {
     await requestApi<void>("/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -45,6 +57,10 @@ export function ConnectLayout() {
     return <main className="grid min-h-screen place-items-center bg-[#f8f7f5] text-sm text-slate-500">Checking admin access…</main>;
   }
 
+  if (!hasPageAccess) {
+    return <main className="grid min-h-screen place-items-center bg-[#faf9f6] px-6 text-center"><div className="max-w-md"><div className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#f2e8fb] text-[#6722a2]"><Settings size={22} /></div><h1 className="mt-4 text-xl font-bold">You don’t have access to this section</h1><p className="mt-2 text-sm leading-6 text-slate-500">Ask a workspace administrator to grant the required permission.</p><Link className="mt-5 inline-flex rounded-xl bg-[#6722a2] px-4 py-2.5 text-sm font-bold text-white" to={fallbackPath}>Return to workspace</Link></div></main>;
+  }
+
   const initials = user.displayName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "B";
 
   return (
@@ -59,16 +75,16 @@ export function ConnectLayout() {
         </div>
         {!sidebarCollapsed && <p className="mb-2 mt-9 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Workspace</p>}
         <nav aria-label="Main navigation" className={`space-y-1 rounded-md ${sidebarCollapsed ? "md:[&_a]:justify-center md:[&_a]:px-0 md:[&_a]:text-[0px] md:[&_button]:justify-center md:[&_button]:px-0 md:[&_button]:text-[0px]" : ""}`}>
-          <NavLink to="/admin/home" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/home") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Home size={17} /> Home</NavLink>
-          <NavLink to="/admin/activity" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/activity") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Activity size={17} /> Activity</NavLink>
-          <NavLink to="/admin/connect/overview" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/connect") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}>
+          {hasPermission(user, "HOME") && <NavLink to="/admin/home" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/home") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Home size={17} /> Home</NavLink>}
+          {hasPermission(user, "TASKS") && <NavLink to="/admin/activity" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/activity") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Activity size={17} /> Activity</NavLink>}
+          {hasPermission(user, "CONNECT") && <NavLink to="/admin/connect/overview" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/connect") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}>
             <Users size={17} /> Connect 
-          </NavLink>
-          {user.role === "ADMIN" && <NavLink to="/admin/projects" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/projects") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><FolderKanban size={17} /> Projects</NavLink>}
-          <NavLink to="/admin/research" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/research") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookMarked size={17} /> Research</NavLink>
-          <NavLink to="/admin/cases" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/cases") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BriefcaseBusiness size={17} /> Cases</NavLink>
-          <NavLink to="/admin/tasks" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/tasks") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookOpen size={17} /> Tasks</NavLink>
-          <NavLink to="/admin/chat" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/chat") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><MessageSquare size={17} /> Chat</NavLink>
+          </NavLink>}
+          {hasPermission(user, "PROJECTS") && <NavLink to="/admin/projects" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/projects") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><FolderKanban size={17} /> Projects</NavLink>}
+          {hasPermission(user, "RESEARCH") && <NavLink to="/admin/research" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/research") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookMarked size={17} /> Research</NavLink>}
+          {hasPermission(user, "CASES") && <NavLink to="/admin/cases" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/cases") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BriefcaseBusiness size={17} /> Cases</NavLink>}
+          {hasPermission(user, "TASKS") && <NavLink to="/admin/tasks" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/tasks") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><BookOpen size={17} /> Tasks</NavLink>}
+          {hasPermission(user, "CHAT") && <NavLink to="/admin/chat" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/chat") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><MessageSquare size={17} /> Chat</NavLink>}
           {user.role === "ADMIN" && <NavLink to="/admin/team" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/team") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Users size={17} /> Team</NavLink>}
           <NavLink to="/admin/settings" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/settings") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Settings size={17} /> Settings</NavLink>
         </nav>
@@ -91,7 +107,7 @@ export function ConnectLayout() {
         <header className="sticky top-0 z-20 flex h-[68px] items-center gap-3 border-b border-[#eeeae6] bg-[#faf9f6]/95 px-4 backdrop-blur sm:px-6 lg:px-8">
           <button className="rounded-lg p-2 text-slate-600 hover:bg-black/5 md:hidden" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={20} /></button>
           <button className="hidden rounded-lg p-2 text-slate-500 hover:bg-black/5 md:block" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
-          {!location.pathname.startsWith("/admin/activity") && <form className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-[380px]" onSubmit={submitSearch} role="search">
+          {!location.pathname.startsWith("/admin/activity") && hasPermission(user, "CONNECT") && <form className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-[380px]" onSubmit={submitSearch} role="search">
             <Search size={17} className="shrink-0 text-slate-400" />
             <input aria-label="Search staff and cards" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" placeholder="Search staff and cards…" value={search} onChange={(event) => setSearch(event.target.value)} />
           </form>}

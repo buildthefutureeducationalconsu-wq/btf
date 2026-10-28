@@ -1,12 +1,14 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from "@nestjs/common";
-import { AdminOnlyGuard } from "../auth/admin-only.guard.js";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
+import { WorkspacePermissionGuard } from "../auth/workspace-permission.guard.js";
+import { WorkspaceModuleAccess } from "../auth/workspace-permissions.js";
 import type { AdminRequest } from "../auth/auth.types.js";
 import { CreateProjectDto, UpdateProjectDto } from "./projects.dto.js";
 import { ProjectsService } from "./projects.service.js";
 
 @Controller("projects")
-@UseGuards(AdminSessionGuard, AdminOnlyGuard)
+@UseGuards(AdminSessionGuard, WorkspacePermissionGuard)
+@WorkspaceModuleAccess("PROJECTS")
 export class ProjectsController {
   constructor(private readonly projectsService: ProjectsService) {}
 
