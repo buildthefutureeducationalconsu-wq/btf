@@ -36,6 +36,16 @@ export class CasesController {
     return this.casesService.update(id, dto);
   }
 
+  @Get(":id/whatsapp-link")
+  getWhatsAppLink(@Param("id", new ParseUUIDPipe()) id: string) {
+    return this.casesService.getWhatsAppLink(id);
+  }
+
+  @Post(":id/milestone-alert")
+  sendMilestoneAlert(@Param("id", new ParseUUIDPipe()) id: string) {
+    return this.casesService.sendMilestoneAlert(id);
+  }
+
   @Post(":id/programs")
   addProgram(@Param("id", new ParseUUIDPipe()) id: string, @Body() dto: AddCaseProgramDto) {
     return this.casesService.addProgram(id, dto);

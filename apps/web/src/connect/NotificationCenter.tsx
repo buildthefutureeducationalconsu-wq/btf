@@ -8,6 +8,7 @@ import {
   Clock,
   ExternalLink,
   GraduationCap,
+  Send,
   Sparkles,
   X,
 } from "lucide-react";
@@ -50,7 +51,27 @@ export function NotificationCenter() {
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<"ALL" | "UNREAD">("ALL");
+  const [dispatching, setDispatching] = useState(false);
+  const [dispatchStatus, setDispatchStatus] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+
+  async function handleDispatchDeadlineEmails() {
+    setDispatching(true);
+    setDispatchStatus(null);
+    try {
+      const res = await requestApi<{ checked: number; alerted: number }>("/tasks/notifications/check-deadlines", {
+        method: "POST",
+      });
+      setDispatchStatus(res.alerted > 0 ? `Sent ${res.alerted} deadline alert(s)` : "Deadlines up-to-date");
+      setTimeout(() => setDispatchStatus(null), 4000);
+      await fetchFeed();
+    } catch {
+      setDispatchStatus("Failed to dispatch alerts");
+      setTimeout(() => setDispatchStatus(null), 4000);
+    } finally {
+      setDispatching(false);
+    }
+  }
 
   // Storage key specific to current user
   const storageKey = user ? `btf_read_notifications_${user.id}` : "btf_read_notifications";
@@ -302,8 +323,20 @@ export function NotificationCenter() {
           </div>
 
           {/* Footer */}
-          <div className="border-t border-slate-100 bg-slate-50/50 p-2 text-center text-[10px] text-slate-400">
-            Updated live · Alerts for upcoming deadlines and case updates
+          <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-2 text-xs">
+            <span className="text-[11px] font-medium text-slate-500 truncate max-w-[170px]">
+              {dispatchStatus || "Updated live · 24h warnings"}
+            </span>
+            <button
+              type="button"
+              disabled={dispatching}
+              onClick={handleDispatchDeadlineEmails}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-[#6722a2] shadow-xs hover:bg-slate-50 disabled:opacity-50 transition"
+              title="Scan tasks and send email notifications for upcoming deadlines"
+            >
+              <Send size={11} />
+              {dispatching ? "Checking…" : "Trigger Emails"}
+            </button>
           </div>
         </div>
       )}

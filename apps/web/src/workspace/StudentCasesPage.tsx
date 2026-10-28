@@ -6,11 +6,15 @@ import {
   BookOpenCheck,
   CalendarDays,
   Check,
+  CheckCircle2,
   CheckSquare,
+  Clock,
   ExternalLink,
   FileSpreadsheet,
   GraduationCap,
   ListTodo,
+  Mail,
+  MessageSquare,
   Paperclip,
   Plus,
   Printer,
@@ -113,6 +117,7 @@ type StudentCase = {
   budgetAmount: number | string | null;
   budgetCurrency: string | null;
   notes: string | null;
+  lastMilestoneAlertSentAt?: string | null;
   owner: Member | null;
   createdBy: Member;
   programs: CaseProgram[];
@@ -167,6 +172,24 @@ const stageLabels: Record<CaseStage, string> = {
   ENROLLED: "Enrolled",
   CLOSED: "Closed",
 };
+
+function formatRelativeTime(iso: string): string {
+  try {
+    const diffMs = Date.now() - new Date(iso).getTime();
+    const diffSec = Math.max(0, Math.floor(diffMs / 1000));
+    if (diffSec < 60) return "just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDays = Math.floor(diffHr / 24);
+    if (diffDays === 1) return "yesterday";
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  } catch {
+    return iso;
+  }
+}
 const programStatuses: ProgramStatus[] = [
   "SHORTLISTED",
   "PREPARING",
@@ -545,6 +568,47 @@ export function StudentCaseDetailPage() {
   const [taskFilter, setTaskFilter] = useState<"ALL" | "OPEN" | "COMPLETED">("ALL");
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [sendingMilestoneEmail, setSendingMilestoneEmail] = useState(false);
+  const [milestoneFeedback, setMilestoneFeedback] = useState<string | null>(null);
+
+  function notifyMilestone(message: string) {
+    setMilestoneFeedback(message);
+    setTimeout(() => setMilestoneFeedback(null), 5000);
+  }
+
+  async function handleWhatsAppClick() {
+    if (!studentCase?.phone) return;
+    try {
+      const res = await requestApi<{ text: string; url: string | null }>(`/cases/${caseId}/whatsapp-link`);
+      if (res.url) {
+        window.open(res.url, "_blank", "noopener,noreferrer");
+      } else {
+        notifyMilestone("Unable to format WhatsApp link with the current phone number.");
+      }
+    } catch {
+      notifyMilestone("Failed to generate WhatsApp link.");
+    }
+  }
+
+  async function handleSendMilestoneEmail() {
+    setSendingMilestoneEmail(true);
+    setActionError("");
+    try {
+      const res = await requestApi<{ success: boolean; whatsappUrl: string | null }>(`/cases/${caseId}/milestone-alert`, {
+        method: "POST",
+      });
+      if (res.success) {
+        notifyMilestone(`Milestone alert email dispatched to ${studentCase?.fullName || "student"} & advisor!`);
+      } else {
+        notifyMilestone("Milestone alert preview logged (SMTP preview mode).");
+      }
+      await load();
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "Could not send milestone alert.");
+    } finally {
+      setSendingMilestoneEmail(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setError("");
@@ -590,10 +654,14 @@ export function StudentCaseDetailPage() {
     if (!studentCase) return;
     setSaving(true);
     setActionError("");
+    const isStageTransition = form.stage !== studentCase.stage;
     try {
       await requestApi(`/cases/${caseId}`, { method: "PATCH", body: JSON.stringify(toCasePayload(form)) });
       setEditing(false);
       await load();
+      if (isStageTransition) {
+        notifyMilestone(`Case progressed to ${stageLabels[form.stage]}. Automated milestone alert email dispatched!`);
+      }
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : "Could not save case details.");
     } finally {
@@ -667,6 +735,17 @@ export function StudentCaseDetailPage() {
         <ArrowLeft size={16} /> All cases
       </Link>
       {actionError && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{actionError}</p>}
+      {milestoneFeedback && (
+        <div role="status" className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-xs animate-in fade-in duration-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span className="font-semibold">{milestoneFeedback}</span>
+          </div>
+          <button type="button" onClick={() => setMilestoneFeedback(null)} className="rounded p-1 text-emerald-600 hover:bg-emerald-100">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Main Header */}
       <header className="mt-5 flex flex-wrap items-start justify-between gap-4">
@@ -680,6 +759,37 @@ export function StudentCaseDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {studentCase.phone ? (
+            <button
+              type="button"
+              onClick={handleWhatsAppClick}
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-sm font-bold text-white shadow-sm hover:bg-[#20ba59] transition"
+              title="Open pre-composed milestone update in WhatsApp"
+            >
+              <MessageSquare size={16} /> WhatsApp Student
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-semibold text-slate-400 cursor-not-allowed"
+              title="Add a student phone number to enable WhatsApp messaging"
+            >
+              <MessageSquare size={16} /> WhatsApp
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={sendingMilestoneEmail}
+            onClick={handleSendMilestoneEmail}
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3.5 text-sm font-bold text-[#6722a2] shadow-sm hover:bg-violet-100 transition disabled:opacity-50"
+            title="Dispatch official milestone alert email to student & consultant"
+          >
+            <Mail size={16} />
+            {sendingMilestoneEmail ? "Sending…" : "Email Milestone"}
+          </button>
+
           <select
             aria-label="Case stage"
             value={studentCase.stage}
@@ -706,7 +816,18 @@ export function StudentCaseDetailPage() {
 
       {/* Interactive Milestone Progress Bar */}
       <div className="mt-6 overflow-x-auto rounded-2xl border border-[#efebe7] bg-white p-4">
-        <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Student Journey Milestones</p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Student Journey Milestones</p>
+          {studentCase.lastMilestoneAlertSentAt ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <CheckCircle2 size={12} /> Milestone alert dispatched {formatRelativeTime(studentCase.lastMilestoneAlertSentAt)}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
+              <Clock size={12} /> Auto-dispatches on stage change
+            </span>
+          )}
+        </div>
         <div className="flex min-w-[650px] items-center justify-between">
           {stages.slice(0, 7).map((stage, idx) => {
             const currentIndex = stages.indexOf(studentCase.stage);

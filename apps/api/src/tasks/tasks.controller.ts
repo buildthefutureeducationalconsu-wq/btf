@@ -32,6 +32,16 @@ export class TasksController {
     return this.tasksService.getNotificationsFeed(request.adminIdentity!);
   }
 
+  @Post("notifications/check-deadlines")
+  checkDeadlines() {
+    return this.tasksService.checkAndSendDeadlineAlerts();
+  }
+
+  @Post(":id/send-reminder")
+  sendReminder(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
+    return this.tasksService.sendTaskReminder(request.adminIdentity!, id);
+  }
+
   @Get(":id")
   getTask(@Req() request: AdminRequest, @Param("id", new ParseUUIDPipe()) id: string) {
     return this.tasksService.getTask(request.adminIdentity!, id);

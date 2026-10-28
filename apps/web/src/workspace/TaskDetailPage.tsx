@@ -16,11 +16,13 @@ import {
   FileText,
   History,
   Loader2,
+  Mail,
   MessageSquare,
   Paperclip,
   Play,
   Plus,
   Search,
+  Send,
   Square,
   Trash2,
   Upload,
@@ -220,6 +222,10 @@ export function TaskDetailPage() {
   const [showTimeDialog, setShowTimeDialog] = useState(false);
   const [prefilledMinutes, setPrefilledMinutes] = useState<number | null>(null);
 
+  // Email Reminder State
+  const [sendingReminder, setSendingReminder] = useState(false);
+  const [reminderMessage, setReminderMessage] = useState<string | null>(null);
+
   const timerKey = `btf_active_timer_${taskId}`;
 
   // Check running timer on mount or task change
@@ -310,6 +316,24 @@ export function TaskDetailPage() {
       setError(reason instanceof Error ? reason.message : "Could not save task changes.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSendReminder() {
+    if (!task) return;
+    setSendingReminder(true);
+    setReminderMessage(null);
+    try {
+      const res = await requestApi<{ success: boolean; count: number }>(`/tasks/${task.id}/send-reminder`, {
+        method: "POST",
+      });
+      setReminderMessage(`Deadline reminder email sent to ${res.count} assignee(s)!`);
+      setTimeout(() => setReminderMessage(null), 5000);
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not send reminder.");
+    } finally {
+      setSendingReminder(false);
     }
   }
 
@@ -531,14 +555,39 @@ export function TaskDetailPage() {
                 </Link>
               )}
             </div>
-            <button
-              onClick={() => navigate(-1)}
-              aria-label="Back to activity"
-              className="grid size-10 shrink-0 place-items-center rounded-full border border-[#e7dfd3] bg-white text-slate-500 hover:text-[#6722a2]"
-            >
-              <ArrowLeft size={17} />
-            </button>
+            <div className="flex items-center gap-2">
+              {task.assignees.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSendReminder}
+                  disabled={sendingReminder || !task.dueDate}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#e7dfd3] bg-white px-3 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50 transition"
+                  title={task.dueDate ? "Dispatch deadline reminder email to assignees" : "Set a due date first"}
+                >
+                  <Mail size={14} />
+                  {sendingReminder ? "Dispatching…" : "Email Reminder"}
+                </button>
+              )}
+              <button
+                onClick={() => navigate(-1)}
+                aria-label="Back to activity"
+                className="grid size-10 shrink-0 place-items-center rounded-full border border-[#e7dfd3] bg-white text-slate-500 hover:text-[#6722a2]"
+              >
+                <ArrowLeft size={17} />
+              </button>
+            </div>
           </div>
+          {reminderMessage && (
+            <div role="status" className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 shadow-xs">
+              <div className="flex items-center gap-2">
+                <Send size={13} className="text-emerald-600" />
+                <span>{reminderMessage}</span>
+              </div>
+              <button type="button" onClick={() => setReminderMessage(null)} className="rounded p-1 text-emerald-600 hover:bg-emerald-100">
+                <X size={13} />
+              </button>
+            </div>
+          )}
           {error && <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
 
           {/* Stat Cards Row: 5 Cards Matching Reference Mockup */}

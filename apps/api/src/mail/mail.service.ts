@@ -14,6 +14,142 @@ export interface NewLeadEmailData {
   source?: string | null;
 }
 
+export interface StudentMilestoneEmailData {
+  studentName: string;
+  studentEmail?: string | null;
+  studentPhone?: string | null;
+  stage: string;
+  previousStage?: string | null;
+  serviceType: string;
+  subjectArea?: string | null;
+  studyLevel?: string | null;
+  targetIntake?: string | null;
+  destinationCountry?: string | null;
+  advisorName?: string | null;
+  advisorEmail?: string | null;
+}
+
+export interface TaskDeadlineEmailData {
+  recipientName: string;
+  recipientEmail: string;
+  taskId: string;
+  taskTitle: string;
+  taskPriority: string;
+  dueDate: Date | string;
+  hoursRemaining: number;
+  isOverdue: boolean;
+  projectName?: string | null;
+  studentCaseName?: string | null;
+}
+
+export interface TaskAssignmentEmailData {
+  assigneeName: string;
+  assigneeEmail: string;
+  assignedByName: string;
+  taskId: string;
+  taskTitle: string;
+  taskPriority: string;
+  dueDate?: Date | string | null;
+  projectName?: string | null;
+  studentCaseName?: string | null;
+}
+
+const stageLabels: Record<string, string> = {
+  ENQUIRY: "Enquiry",
+  ASSESSMENT: "Profile Assessment",
+  RESEARCH: "University Research",
+  APPLICATION: "Application Lodged",
+  OFFER: "Admission Offer Received",
+  VISA: "Visa Processing",
+  ENROLLED: "Enrollment Confirmed",
+  CLOSED: "Case Closed",
+};
+
+const stageGuidance: Record<
+  string,
+  { title: string; headline: string; guidance: string; nextSteps: string[] }
+> = {
+  OFFER: {
+    title: "🎉 Congratulations! Admission Offer Received",
+    headline: "You have officially received an admission offer!",
+    guidance:
+      "Congratulations on this milestone! Your target institution has reviewed your credentials and issued an offer of admission. Our advisors are now ready to guide you through acceptance procedures, deposit payments, and visa documentation.",
+    nextSteps: [
+      "Review offer letter terms, conditions, and response deadlines carefully",
+      "Confirm program acceptance and pay required tuition deposit",
+      "Prepare financial statements and sponsorship proof for CAS / I-20 issuance",
+    ],
+  },
+  VISA: {
+    title: "✈️ Visa Application & Embassy Preparation",
+    headline: "Entering the Visa Documentation & Processing Phase",
+    guidance:
+      "Your student visa application phase has begun. BTF consultants will review all financial proofs, assist with embassy portal applications, and conduct one-on-one mock interview coaching sessions.",
+    nextSteps: [
+      "Collate verified bank statements, tuberculosis/medical clearance, and police certificate",
+      "Complete the embassy online visa application and schedule biometric appointment",
+      "Attend scheduled BTF 1-on-1 mock visa interview preparation session",
+    ],
+  },
+  ENROLLED: {
+    title: "🎓 Congratulations! University Enrollment Confirmed",
+    headline: "Your academic journey is officially underway!",
+    guidance:
+      "Congratulations! Your student visa and enrollment are confirmed. We are now preparing your pre-departure orientation, arrival logistics, and student onboarding support.",
+    nextSteps: [
+      "Attend BTF pre-departure orientation and health/safety briefing",
+      "Finalize university student accommodation booking and airport pickup",
+      "Book student flights, arrange travel insurance, and review campus checklist",
+    ],
+  },
+  APPLICATION: {
+    title: "📝 Application Lodged & Under Review",
+    headline: "Your university applications have been submitted",
+    guidance:
+      "Your applications have been submitted to admissions offices. BTF will track incoming communications and ensure any supplementary requests are promptly resolved.",
+    nextSteps: [
+      "Monitor application tracking portals and institutional email correspondence",
+      "Submit any additional portfolio or supplementary documentation requested",
+      "Await initial admission decisions and scholarship notifications",
+    ],
+  },
+};
+
+export function buildWhatsAppMilestoneMessage(data: StudentMilestoneEmailData): {
+  text: string;
+  url: string | null;
+} {
+  const stageName = stageLabels[data.stage] || data.stage;
+  const greeting = `Hello ${data.studentName}! 🎉\n\n`;
+  const intro = `Great news from *Build the Future Educational Consult*!\n\nYour case status has officially progressed to: *${stageName}*.\n\n`;
+  const details =
+    `📌 *Dossier Summary:*\n` +
+    (data.subjectArea ? `• Program/Field: ${data.subjectArea}\n` : "") +
+    (data.studyLevel ? `• Study Level: ${data.studyLevel}\n` : "") +
+    (data.destinationCountry ? `• Destination: ${data.destinationCountry}\n` : "") +
+    (data.targetIntake ? `• Target Intake: ${data.targetIntake}\n` : "") +
+    (data.advisorName ? `• Educational Consultant: ${data.advisorName}\n` : "") +
+    `\n`;
+
+  let instructions = "";
+  if (data.stage === "OFFER") {
+    instructions = `✨ *Next Steps:* Please review your admission offer conditions. We will assist you with acceptance procedures and CAS/I-20 issuance.\n\n`;
+  } else if (data.stage === "VISA") {
+    instructions = `✨ *Next Steps:* Our team is compiling your visa checklist and preparing you for embassy submission and mock interviews.\n\n`;
+  } else if (data.stage === "ENROLLED") {
+    instructions = `✨ *Next Steps:* Congratulations! We are scheduling your pre-departure briefing and accommodation guidance.\n\n`;
+  } else {
+    instructions = `✨ *Next Steps:* We are advancing your dossier. Feel free to reply directly to this message with any questions.\n\n`;
+  }
+
+  const signoff = `Warm regards,\n*Build the Future Educational Consult*\n📞 +233 24 659 6371\n🌐 https://www.btfeducationalconsult.com`;
+  const fullText = greeting + intro + details + instructions + signoff;
+
+  const phoneDigits = data.studentPhone ? data.studentPhone.replace(/\D/g, "") : "";
+  const url = phoneDigits ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(fullText)}` : null;
+  return { text: fullText, url };
+}
+
 const interestLabels: Record<string, string> = {
   STUDY_ABROAD: "Study Abroad",
   TEACHER_TRAINING: "Teacher Training",
@@ -285,6 +421,344 @@ export class MailService {
       this.logger.log(`Lead auto-reply sent to ${lead.email}`);
     } catch (error) {
       this.logger.error(`Failed to send auto-reply to ${lead.email}:`, error);
+    }
+  }
+
+  async sendStudentMilestoneEmail(data: StudentMilestoneEmailData): Promise<boolean> {
+    const stageName = stageLabels[data.stage] || data.stage;
+    const stageInfo = stageGuidance[data.stage] || {
+      title: `📋 Milestone Update: ${stageName}`,
+      headline: `Your case status has updated to ${stageName}`,
+      guidance: `Your educational consulting dossier with Build the Future Educational Consult has advanced to the ${stageName} stage. Our advisory team is actively guiding your next steps.`,
+      nextSteps: [
+        "Review your case roadmap with your assigned educational consultant",
+        "Submit any pending academic or financial documents",
+        "Contact BTF directly if you have any questions",
+      ],
+    };
+
+    const recipient = data.studentEmail?.trim() || "";
+    const btfNotifyEmail =
+      process.env.NOTIFICATION_EMAIL?.trim() ||
+      process.env.SMTP_USER?.trim() ||
+      "buildthefutureeducationalconsu@gmail.com";
+
+    const toAddress = recipient && recipient.includes("@") ? recipient : btfNotifyEmail;
+    const ccAddress =
+      data.advisorEmail && data.advisorEmail !== toAddress
+        ? data.advisorEmail
+        : recipient && toAddress === recipient
+        ? btfNotifyEmail
+        : undefined;
+
+    const subject = `${stageInfo.title} - ${data.studentName} | BTF Consult`;
+    const fromAddress =
+      process.env.EMAIL_FROM?.trim() ||
+      `"Build the Future Educational Consult" <${process.env.SMTP_USER || "buildthefutureeducationalconsu@gmail.com"}>`;
+
+    const btfPhone = process.env.BTF_Whatsapp || "+233246596371";
+    const cleanBtfPhone = btfPhone.replace(/\D/g, "");
+    const btfWhatsAppUrl = `https://wa.me/${cleanBtfPhone}?text=${encodeURIComponent(
+      `Hello BTF team, I am ${data.studentName}. Regarding my milestone update for ${stageName}...`,
+    )}`;
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f7f5f9; color: #1e1b24;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #ede8f2;">
+    <tr>
+      <td style="background: linear-gradient(135deg, #6722a2 0%, #8a42c4 100%); padding: 32px; text-align: left;">
+        <span style="display: inline-block; background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; padding: 4px 12px; border-radius: 20px; margin-bottom: 12px;">Student Milestone Transition</span>
+        <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: 800; line-height: 1.3;">${stageInfo.headline}</h1>
+        <p style="margin: 8px 0 0 0; color: #fdf2d6; font-size: 14px; font-weight: 600;">Build the Future Educational Consult</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 32px;">
+        <p style="margin: 0 0 16px 0; font-size: 16px; font-weight: 700; color: #1e1b24;">Hello ${data.studentName},</p>
+        <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #433d4d;">
+          ${stageInfo.guidance}
+        </p>
+
+        <!-- Dossier Details Card -->
+        <div style="background-color: #faf8fc; border-radius: 14px; padding: 20px; margin-bottom: 24px; border: 1px solid #eee8f4;">
+          <h3 style="margin: 0 0 12px 0; font-size: 13px; font-weight: 700; text-transform: uppercase; color: #6722a2; letter-spacing: 0.08em;">Case Dossier Overview</h3>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding: 5px 0; font-size: 13px; color: #736b7c; width: 140px;">Current Milestone:</td>
+              <td style="padding: 5px 0; font-size: 13px; font-weight: 700; color: #6722a2;"><span style="background-color: #eeddfa; padding: 3px 8px; border-radius: 8px;">${stageName}</span></td>
+            </tr>
+            ${data.subjectArea ? `<tr>
+              <td style="padding: 5px 0; font-size: 13px; color: #736b7c;">Subject / Course:</td>
+              <td style="padding: 5px 0; font-size: 13px; font-weight: 600; color: #1e1b24;">${data.subjectArea}</td>
+            </tr>` : ""}
+            ${data.destinationCountry ? `<tr>
+              <td style="padding: 5px 0; font-size: 13px; color: #736b7c;">Destination Country:</td>
+              <td style="padding: 5px 0; font-size: 13px; font-weight: 600; color: #1e1b24;">${data.destinationCountry}</td>
+            </tr>` : ""}
+            ${data.targetIntake ? `<tr>
+              <td style="padding: 5px 0; font-size: 13px; color: #736b7c;">Target Intake:</td>
+              <td style="padding: 5px 0; font-size: 13px; font-weight: 600; color: #1e1b24;">${data.targetIntake}</td>
+            </tr>` : ""}
+            ${data.advisorName ? `<tr>
+              <td style="padding: 5px 0; font-size: 13px; color: #736b7c;">Assigned Consultant:</td>
+              <td style="padding: 5px 0; font-size: 13px; font-weight: 600; color: #1e1b24;">${data.advisorName}</td>
+            </tr>` : ""}
+          </table>
+        </div>
+
+        <!-- Next Steps Checklist -->
+        <div style="background-color: #ffffff; border: 1px solid #e2d9eb; border-radius: 14px; padding: 20px; margin-bottom: 24px;">
+          <h3 style="margin: 0 0 12px 0; font-size: 13px; font-weight: 700; text-transform: uppercase; color: #1e1b24; letter-spacing: 0.08em;">What Happens Next</h3>
+          <ul style="margin: 0; padding-left: 20px; color: #433d4d; font-size: 14px; line-height: 1.7;">
+            ${stageInfo.nextSteps.map((step) => `<li style="margin-bottom: 6px;">${step}</li>`).join("")}
+          </ul>
+        </div>
+
+        <!-- Action Buttons -->
+        <table role="presentation" cellspacing="0" cellpadding="0" style="margin: 28px 0 16px 0;">
+          <tr>
+            <td style="padding-right: 12px;">
+              <a href="${btfWhatsAppUrl}" target="_blank" rel="noreferrer" style="display: inline-block; background-color: #25D366; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 22px; border-radius: 10px;">Chat on WhatsApp</a>
+            </td>
+            <td>
+              <a href="https://www.btfeducationalconsult.com/schedule" target="_blank" rel="noreferrer" style="display: inline-block; background-color: #6722a2; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 22px; border-radius: 10px;">Book Advisor Call</a>
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin: 24px 0 0 0; font-size: 13px; line-height: 1.6; color: #736b7c;">
+          Questions? You can reply directly to this email or contact us at <a href="mailto:buildthefutureeducationalconsu@gmail.com" style="color: #6722a2; text-decoration: none;">buildthefutureeducationalconsu@gmail.com</a>.
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td style="background-color: #faf8fc; padding: 18px 32px; border-top: 1px solid #ede8f2; text-align: center; font-size: 12px; color: #8e8796;">
+        Build the Future Educational Consult · Accra, Ghana · <a href="https://www.btfeducationalconsult.com" style="color: #6722a2; text-decoration: none;">www.btfeducationalconsult.com</a>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+    `;
+
+    if (!this.transporter) {
+      this.logger.log(`[Mail Preview] Milestone alert for "${data.studentName}" -> ${toAddress} (CC: ${ccAddress || "none"})`);
+      return false;
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: fromAddress,
+        to: toAddress,
+        cc: ccAddress,
+        subject,
+        html,
+      });
+      this.logger.log(`Milestone alert successfully dispatched for ${data.studentName} (${stageName}) to ${toAddress}`);
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send milestone alert for ${data.studentName}:`, error);
+      return false;
+    }
+  }
+
+  async sendTaskDeadlineAlertEmail(data: TaskDeadlineEmailData): Promise<boolean> {
+    if (!data.recipientEmail || !data.recipientEmail.includes("@")) return false;
+
+    const isOverdue = data.isOverdue;
+    const subject = isOverdue
+      ? `⚠️ URGENT: Task Overdue - "${data.taskTitle}"`
+      : `⏰ Approaching Deadline (${data.hoursRemaining}h remaining) - "${data.taskTitle}"`;
+
+    const fromAddress =
+      process.env.EMAIL_FROM?.trim() ||
+      `"BTF Workspace Alerts" <${process.env.SMTP_USER || "buildthefutureeducationalconsu@gmail.com"}>`;
+
+    const webOrigin = (process.env.WEB_ORIGIN || "http://localhost:5173").split(",")[0]?.trim();
+    const taskLink = `${webOrigin}/admin/tasks`;
+
+    const formattedDue = new Date(data.dueDate).toLocaleDateString(undefined, {
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f7f5f9; color: #1e1b24;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #ede8f2;">
+    <tr>
+      <td style="background: ${isOverdue ? "linear-gradient(135deg, #be123c 0%, #e11d48 100%)" : "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)"}; padding: 28px 32px; text-align: left;">
+        <span style="display: inline-block; background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; padding: 4px 10px; border-radius: 20px; margin-bottom: 10px;">
+          ${isOverdue ? "Overdue Task Alert" : "Deadline Approaching"}
+        </span>
+        <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 700; line-height: 1.3;">${data.taskTitle}</h1>
+        <p style="margin: 6px 0 0 0; color: rgba(255,255,255,0.9); font-size: 13px;">Due Date: <strong>${formattedDue}</strong></p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 28px 32px;">
+        <p style="margin: 0 0 16px 0; font-size: 15px; color: #1e1b24;">Hello <strong>${data.recipientName}</strong>,</p>
+        <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #433d4d;">
+          ${isOverdue
+            ? "This task has passed its designated due date and requires immediate attention to keep operations on schedule."
+            : `This assigned task is approaching its deadline in approximately <strong>${data.hoursRemaining} hours</strong>.`}
+        </p>
+
+        <div style="background-color: #faf8fc; border-radius: 12px; padding: 18px; margin-bottom: 24px; border: 1px solid #eee8f4;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding: 6px 0; font-size: 13px; color: #736b7c; width: 120px;">Priority:</td>
+              <td style="padding: 6px 0; font-size: 13px; font-weight: 700; color: #1e1b24;">${data.taskPriority}</td>
+            </tr>
+            ${data.projectName ? `<tr>
+              <td style="padding: 6px 0; font-size: 13px; color: #736b7c;">Project:</td>
+              <td style="padding: 6px 0; font-size: 13px; font-weight: 600; color: #1e1b24;">${data.projectName}</td>
+            </tr>` : ""}
+            ${data.studentCaseName ? `<tr>
+              <td style="padding: 6px 0; font-size: 13px; color: #736b7c;">Student Case:</td>
+              <td style="padding: 6px 0; font-size: 13px; font-weight: 600; color: #6722a2;">${data.studentCaseName}</td>
+            </tr>` : ""}
+          </table>
+        </div>
+
+        <div style="margin-top: 10px;">
+          <a href="${taskLink}" target="_blank" rel="noreferrer" style="display: inline-block; background-color: #6722a2; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">Open Task in Workspace</a>
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td style="background-color: #faf8fc; padding: 16px 32px; border-top: 1px solid #ede8f2; text-align: center; font-size: 12px; color: #8e8796;">
+        Build the Future Educational Consult · Task Delivery Alerts
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+    `;
+
+    if (!this.transporter) {
+      this.logger.log(`[Mail Preview] Deadline alert for "${data.taskTitle}" -> ${data.recipientEmail}`);
+      return false;
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: fromAddress,
+        to: data.recipientEmail,
+        subject,
+        html,
+      });
+      this.logger.log(`Deadline alert sent to ${data.recipientEmail} for task "${data.taskTitle}"`);
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send deadline alert to ${data.recipientEmail}:`, error);
+      return false;
+    }
+  }
+
+  async sendTaskAssignmentEmail(data: TaskAssignmentEmailData): Promise<boolean> {
+    if (!data.assigneeEmail || !data.assigneeEmail.includes("@")) return false;
+
+    const subject = `📋 Task Assigned: "${data.taskTitle}" (${data.taskPriority})`;
+    const fromAddress =
+      process.env.EMAIL_FROM?.trim() ||
+      `"BTF Workspace" <${process.env.SMTP_USER || "buildthefutureeducationalconsu@gmail.com"}>`;
+
+    const webOrigin = (process.env.WEB_ORIGIN || "http://localhost:5173").split(",")[0]?.trim();
+    const taskLink = `${webOrigin}/admin/tasks`;
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${subject}</title>
+</head>
+<body style="margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f7f5f9; color: #1e1b24;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #ede8f2;">
+    <tr>
+      <td style="background: linear-gradient(135deg, #6722a2 0%, #8a42c4 100%); padding: 28px 32px; text-align: left;">
+        <span style="display: inline-block; background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; padding: 4px 10px; border-radius: 20px; margin-bottom: 10px;">New Task Assignment</span>
+        <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 700; line-height: 1.3;">${data.taskTitle}</h1>
+        <p style="margin: 6px 0 0 0; color: #e9d5f7; font-size: 13px;">Assigned by <strong>${data.assignedByName}</strong></p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 28px 32px;">
+        <p style="margin: 0 0 16px 0; font-size: 15px; color: #1e1b24;">Hello <strong>${data.assigneeName}</strong>,</p>
+        <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #433d4d;">
+          You have been assigned to a new task in the BTF Workspace.
+        </p>
+
+        <div style="background-color: #faf8fc; border-radius: 12px; padding: 18px; margin-bottom: 24px; border: 1px solid #eee8f4;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding: 6px 0; font-size: 13px; color: #736b7c; width: 120px;">Priority:</td>
+              <td style="padding: 6px 0; font-size: 13px; font-weight: 700; color: #1e1b24;">${data.taskPriority}</td>
+            </tr>
+            ${data.dueDate ? `<tr>
+              <td style="padding: 6px 0; font-size: 13px; color: #736b7c;">Due Date:</td>
+              <td style="padding: 6px 0; font-size: 13px; font-weight: 600; color: #1e1b24;">${new Date(data.dueDate).toLocaleDateString()}</td>
+            </tr>` : ""}
+            ${data.projectName ? `<tr>
+              <td style="padding: 6px 0; font-size: 13px; color: #736b7c;">Project:</td>
+              <td style="padding: 6px 0; font-size: 13px; font-weight: 600; color: #1e1b24;">${data.projectName}</td>
+            </tr>` : ""}
+            ${data.studentCaseName ? `<tr>
+              <td style="padding: 6px 0; font-size: 13px; color: #736b7c;">Student Case:</td>
+              <td style="padding: 6px 0; font-size: 13px; font-weight: 600; color: #6722a2;">${data.studentCaseName}</td>
+            </tr>` : ""}
+          </table>
+        </div>
+
+        <div style="margin-top: 10px;">
+          <a href="${taskLink}" target="_blank" rel="noreferrer" style="display: inline-block; background-color: #6722a2; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 10px;">View Task in Workspace</a>
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td style="background-color: #faf8fc; padding: 16px 32px; border-top: 1px solid #ede8f2; text-align: center; font-size: 12px; color: #8e8796;">
+        Build the Future Educational Consult · Workspace Task Management
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+    `;
+
+    if (!this.transporter) {
+      this.logger.log(`[Mail Preview] Task assignment email for "${data.taskTitle}" -> ${data.assigneeEmail}`);
+      return false;
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: fromAddress,
+        to: data.assigneeEmail,
+        subject,
+        html,
+      });
+      this.logger.log(`Task assignment email sent to ${data.assigneeEmail} for "${data.taskTitle}"`);
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send task assignment email to ${data.assigneeEmail}:`, error);
+      return false;
     }
   }
 }

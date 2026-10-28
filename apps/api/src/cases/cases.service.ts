@@ -6,6 +6,7 @@ import { PrismaService } from "../prisma/prisma.service.js";
 import type { AddCaseProgramDto, CreateStudentCaseDto, UpdateCaseProgramDto, UpdateStudentCaseDto } from "./cases.dto.js";
 import { TasksService } from "../tasks/tasks.service.js";
 import type { CreateTaskDto } from "../tasks/tasks.dto.js";
+import { MailService, buildWhatsAppMilestoneMessage } from "../mail/mail.service.js";
 
 const programInclude = {
   researchEntry: { include: { fundingOptions: { orderBy: { type: "asc" } } } },
@@ -24,7 +25,11 @@ const caseListInclude = {
 
 @Injectable()
 export class CasesService {
-  constructor(private readonly prisma: PrismaService, private readonly tasksService: TasksService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tasksService: TasksService,
+    private readonly mailService: MailService,
+  ) {}
 
   list(filters: { query?: string; service?: string; stage?: string }) {
     const service = Object.values(CrmServiceType).includes(filters.service as CrmServiceType) ? filters.service as CrmServiceType : undefined;
@@ -86,18 +91,123 @@ export class CasesService {
   }
 
   async update(id: string, dto: UpdateStudentCaseDto) {
-    const exists = await this.prisma.studentCase.findUnique({ where: { id }, select: { id: true } });
+    const exists = await this.prisma.studentCase.findUnique({
+      where: { id },
+      include: { owner: { select: { displayName: true, email: true } } },
+    });
     if (!exists) throw new NotFoundException("Student case not found.");
     if (dto.ownerId) await this.ensureActiveOwner(dto.ownerId);
-    return this.prisma.studentCase.update({
-      where: { id }, data: {
-        fullName: dto.fullName, email: dto.email || null, phone: dto.phone || null, serviceType: dto.serviceType,
-        stage: dto.stage ?? StudentCaseStage.ENQUIRY, destinationCountry: dto.destinationCountry?.toUpperCase() || null,
-        subjectArea: dto.subjectArea || null, studyLevel: dto.studyLevel || null, targetIntake: dto.targetIntake || null,
-        budgetAmount: dto.budgetAmount ?? null, budgetCurrency: dto.budgetCurrency?.toUpperCase() || null,
-        notes: dto.notes || null, ownerId: dto.ownerId || null,
-      }, include: caseInclude,
+
+    const isStageTransition = dto.stage && dto.stage !== exists.stage;
+
+    const updated = await this.prisma.studentCase.update({
+      where: { id },
+      data: {
+        fullName: dto.fullName,
+        email: dto.email || null,
+        phone: dto.phone || null,
+        serviceType: dto.serviceType,
+        stage: dto.stage ?? StudentCaseStage.ENQUIRY,
+        destinationCountry: dto.destinationCountry?.toUpperCase() || null,
+        subjectArea: dto.subjectArea || null,
+        studyLevel: dto.studyLevel || null,
+        targetIntake: dto.targetIntake || null,
+        budgetAmount: dto.budgetAmount ?? null,
+        budgetCurrency: dto.budgetCurrency?.toUpperCase() || null,
+        notes: dto.notes || null,
+        ownerId: dto.ownerId || null,
+        ...(isStageTransition ? { lastMilestoneAlertSentAt: new Date() } : {}),
+      },
+      include: caseInclude,
     });
+
+    if (isStageTransition) {
+      void this.mailService.sendStudentMilestoneEmail({
+        studentName: updated.fullName,
+        studentEmail: updated.email,
+        studentPhone: updated.phone,
+        stage: updated.stage,
+        previousStage: exists.stage,
+        serviceType: updated.serviceType,
+        subjectArea: updated.subjectArea,
+        studyLevel: updated.studyLevel,
+        targetIntake: updated.targetIntake,
+        destinationCountry: updated.destinationCountry,
+        advisorName: updated.owner?.displayName,
+        advisorEmail: updated.owner?.email,
+      });
+    }
+
+    return updated;
+  }
+
+  async getWhatsAppLink(id: string) {
+    const studentCase = await this.prisma.studentCase.findUnique({
+      where: { id },
+      include: { owner: { select: { displayName: true, email: true } } },
+    });
+    if (!studentCase) throw new NotFoundException("Student case not found.");
+
+    const { text, url } = buildWhatsAppMilestoneMessage({
+      studentName: studentCase.fullName,
+      studentEmail: studentCase.email,
+      studentPhone: studentCase.phone,
+      stage: studentCase.stage,
+      serviceType: studentCase.serviceType,
+      subjectArea: studentCase.subjectArea,
+      studyLevel: studentCase.studyLevel,
+      targetIntake: studentCase.targetIntake,
+      destinationCountry: studentCase.destinationCountry,
+      advisorName: studentCase.owner?.displayName,
+      advisorEmail: studentCase.owner?.email,
+    });
+
+    return { text, url, phone: studentCase.phone };
+  }
+
+  async sendMilestoneAlert(id: string) {
+    const studentCase = await this.prisma.studentCase.findUnique({
+      where: { id },
+      include: { owner: { select: { displayName: true, email: true } } },
+    });
+    if (!studentCase) throw new NotFoundException("Student case not found.");
+
+    const sent = await this.mailService.sendStudentMilestoneEmail({
+      studentName: studentCase.fullName,
+      studentEmail: studentCase.email,
+      studentPhone: studentCase.phone,
+      stage: studentCase.stage,
+      serviceType: studentCase.serviceType,
+      subjectArea: studentCase.subjectArea,
+      studyLevel: studentCase.studyLevel,
+      targetIntake: studentCase.targetIntake,
+      destinationCountry: studentCase.destinationCountry,
+      advisorName: studentCase.owner?.displayName,
+      advisorEmail: studentCase.owner?.email,
+    });
+
+    if (sent) {
+      await this.prisma.studentCase.update({
+        where: { id },
+        data: { lastMilestoneAlertSentAt: new Date() },
+      });
+    }
+
+    const { text, url } = buildWhatsAppMilestoneMessage({
+      studentName: studentCase.fullName,
+      studentEmail: studentCase.email,
+      studentPhone: studentCase.phone,
+      stage: studentCase.stage,
+      serviceType: studentCase.serviceType,
+      subjectArea: studentCase.subjectArea,
+      studyLevel: studentCase.studyLevel,
+      targetIntake: studentCase.targetIntake,
+      destinationCountry: studentCase.destinationCountry,
+      advisorName: studentCase.owner?.displayName,
+      advisorEmail: studentCase.owner?.email,
+    });
+
+    return { success: sent, whatsappUrl: url, whatsappText: text };
   }
 
   async addProgram(caseId: string, dto: AddCaseProgramDto) {

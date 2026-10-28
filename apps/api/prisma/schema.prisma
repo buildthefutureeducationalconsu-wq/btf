@@ -334,6 +334,7 @@ model StudentCase {
   budgetAmount      Decimal?         @map("budget_amount") @db.Decimal(12, 2)
   budgetCurrency    String?          @map("budget_currency") @db.Char(3)
   notes             String?
+  lastMilestoneAlertSentAt DateTime? @map("last_milestone_alert_sent_at") @db.Timestamptz(6)
   ownerId           String?          @map("owner_id") @db.Uuid
   createdById       String           @map("created_by_id") @db.Uuid
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -403,6 +404,7 @@ model Task {
   priority    TaskPriority   @default(NORMAL)
   dueDate     DateTime?      @map("due_date") @db.Date
   studentCaseId String?     @map("student_case_id") @db.Uuid
+  lastDeadlineAlertSentAt DateTime? @map("last_deadline_alert_sent_at") @db.Timestamptz(6)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)

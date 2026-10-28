@@ -7,10 +7,14 @@ import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
 import type { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, CreateTaskTimeEntryDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
 import { TASK_UPLOADS_DIR } from "./tasks.storage.js";
+import { MailService } from "../mail/mail.service.js";
 
 @Injectable()
 export class TasksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
 
   listTasks(identity: AdminIdentity) {
     return this.prisma.task.findMany({
@@ -515,6 +519,23 @@ export class TasksService {
       },
     });
     await this.recordActivity(task.id, identity.id, "TASK_CREATED", "Created this task");
+
+    for (const assignee of task.assignees) {
+      if (assignee.userId !== identity.id && assignee.user?.email) {
+        void this.mailService.sendTaskAssignmentEmail({
+          assigneeName: assignee.user.displayName,
+          assigneeEmail: assignee.user.email,
+          assignedByName: identity.displayName,
+          taskId: task.id,
+          taskTitle: task.title,
+          taskPriority: task.priority,
+          dueDate: task.dueDate,
+          projectName: task.project?.name,
+          studentCaseName: task.studentCase?.fullName,
+        });
+      }
+    }
+
     return task;
   }
 
@@ -551,6 +572,23 @@ export class TasksService {
       },
     });
     await this.recordActivity(task.id, identity.id, "TASK_CREATED", `Created follow-up task for case ${studentCase.fullName}`);
+
+    for (const assignee of task.assignees) {
+      if (assignee.userId !== identity.id && assignee.user?.email) {
+        void this.mailService.sendTaskAssignmentEmail({
+          assigneeName: assignee.user.displayName,
+          assigneeEmail: assignee.user.email,
+          assignedByName: identity.displayName,
+          taskId: task.id,
+          taskTitle: task.title,
+          taskPriority: task.priority,
+          dueDate: task.dueDate,
+          projectName: task.project?.name,
+          studentCaseName: task.studentCase?.fullName,
+        });
+      }
+    }
+
     return task;
   }
 
@@ -608,5 +646,134 @@ export class TasksService {
       }
       return project.id;
     });
+  }
+
+  async checkAndSendDeadlineAlerts(): Promise<{ checked: number; alerted: number }> {
+    const now = new Date();
+    const thresholdDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const pastThreshold = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const eligibleTasks = await this.prisma.task.findMany({
+      where: {
+        dueDate: {
+          gte: pastThreshold,
+          lte: thresholdDate,
+        },
+        status: { not: TaskStatus.READY },
+        OR: [
+          { lastDeadlineAlertSentAt: null },
+          { lastDeadlineAlertSentAt: { lt: new Date(now.getTime() - 20 * 60 * 60 * 1000) } },
+        ],
+      },
+      include: {
+        project: { select: { name: true } },
+        studentCase: { select: { fullName: true } },
+        assignees: {
+          include: {
+            user: { select: { id: true, displayName: true, email: true, preferences: true } },
+          },
+        },
+      },
+    });
+
+    let alertedCount = 0;
+
+    for (const task of eligibleTasks) {
+      if (!task.dueDate) continue;
+
+      const isOverdue = task.dueDate.getTime() < now.getTime();
+      const diffMs = task.dueDate.getTime() - now.getTime();
+      const hoursRemaining = Math.max(0, Math.round(diffMs / (60 * 60 * 1000)));
+
+      let taskAlerted = false;
+
+      for (const assignee of task.assignees) {
+        const user = assignee.user;
+        if (!user || !user.email) continue;
+
+        const prefs = (user.preferences as Record<string, any>) || {};
+        if (prefs.emailDigestEnabled === false) continue;
+
+        const sent = await this.mailService.sendTaskDeadlineAlertEmail({
+          recipientName: user.displayName,
+          recipientEmail: user.email,
+          taskId: task.id,
+          taskTitle: task.title,
+          taskPriority: task.priority,
+          dueDate: task.dueDate,
+          hoursRemaining,
+          isOverdue,
+          projectName: task.project?.name,
+          studentCaseName: task.studentCase?.fullName,
+        });
+
+        if (sent) taskAlerted = true;
+      }
+
+      if (taskAlerted) {
+        alertedCount++;
+        await this.prisma.task.update({
+          where: { id: task.id },
+          data: { lastDeadlineAlertSentAt: now },
+        });
+      }
+    }
+
+    return { checked: eligibleTasks.length, alerted: alertedCount };
+  }
+
+  async sendTaskReminder(identity: AdminIdentity, taskId: string): Promise<{ success: boolean; count: number }> {
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: { select: { name: true } },
+        studentCase: { select: { fullName: true } },
+        assignees: {
+          include: {
+            user: { select: { id: true, displayName: true, email: true } },
+          },
+        },
+      },
+    });
+    if (!task) throw new NotFoundException("Task not found.");
+    if (!task.dueDate) throw new BadRequestException("Task does not have a due date.");
+
+    const now = new Date();
+    const isOverdue = task.dueDate.getTime() < now.getTime();
+    const diffMs = task.dueDate.getTime() - now.getTime();
+    const hoursRemaining = Math.max(0, Math.round(diffMs / (60 * 60 * 1000)));
+
+    let sentCount = 0;
+    for (const assignee of task.assignees) {
+      if (!assignee.user?.email) continue;
+      const sent = await this.mailService.sendTaskDeadlineAlertEmail({
+        recipientName: assignee.user.displayName,
+        recipientEmail: assignee.user.email,
+        taskId: task.id,
+        taskTitle: task.title,
+        taskPriority: task.priority,
+        dueDate: task.dueDate,
+        hoursRemaining,
+        isOverdue,
+        projectName: task.project?.name,
+        studentCaseName: task.studentCase?.fullName,
+      });
+      if (sent) sentCount++;
+    }
+
+    if (sentCount > 0) {
+      await this.prisma.task.update({
+        where: { id: taskId },
+        data: { lastDeadlineAlertSentAt: now },
+      });
+      await this.recordActivity(
+        taskId,
+        identity.id,
+        "STATUS_CHANGED",
+        `Sent email deadline reminders to ${sentCount} assignee(s)`,
+      );
+    }
+
+    return { success: sentCount > 0, count: sentCount };
   }
 }
