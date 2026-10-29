@@ -2,7 +2,6 @@
   "name": "btf-project-management",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "description": "BTF Educational Consult project management platform",
   "scripts": {
     "install:api": "npm install --prefix apps/api",

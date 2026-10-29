@@ -3,17 +3,22 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import * as argon2 from "argon2";
 import { PrismaClient, UserRole } from "../generated/prisma/client.js";
 
-const email = process.env.BTF_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
-const password = process.env.BTF_BOOTSTRAP_ADMIN_PASSWORD;
-const databaseUrl = process.env.DATABASE_URL;
+async function main(): Promise<void> {
+  const email = process.env.BTF_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.BTF_BOOTSTRAP_ADMIN_PASSWORD;
+  const databaseUrl = process.env.DATABASE_URL;
 
-if (!email || !password || !databaseUrl) {
-  console.error("Set BTF_BOOTSTRAP_ADMIN_EMAIL, BTF_BOOTSTRAP_ADMIN_PASSWORD, and DATABASE_URL in apps/api/.env first.");
-  process.exitCode = 1;
-} else if (password.length < 12) {
-  console.error("Use an admin password with at least 12 characters.");
-  process.exitCode = 1;
-} else {
+  if (!email || !password || !databaseUrl) {
+    console.error("Set BTF_BOOTSTRAP_ADMIN_EMAIL, BTF_BOOTSTRAP_ADMIN_PASSWORD, and DATABASE_URL in apps/api/.env first.");
+    process.exitCode = 1;
+    return;
+  }
+  if (password.length < 12) {
+    console.error("Use an admin password with at least 12 characters.");
+    process.exitCode = 1;
+    return;
+  }
+
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
 
   try {
@@ -38,3 +43,5 @@ if (!email || !password || !databaseUrl) {
     await prisma.$disconnect();
   }
 }
+
+void main();
