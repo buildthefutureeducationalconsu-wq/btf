@@ -1,45 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "api": {
-      "root": "apps/api",
-      "entrypoint": "src/main.ts",
-      "framework": "nestjs",
-      "buildCommand": "npm run build"
-    },
-    "web": {
-      "root": "apps/web",
-      "framework": "vite",
-      "buildCommand": "npm run build",
-      "outputDirectory": "dist",
-      "rewrites": [
-        {
-          "source": "/admin",
-          "destination": "/index.html"
-        },
-        {
-          "source": "/admin/(.*)",
-          "destination": "/index.html"
-        },
-        {
-          "source": "/c/(.*)",
-          "destination": "/index.html"
-        }
-      ]
-    }
-  },
+  "installCommand": "npm install --prefix apps/web",
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "apps/web/dist",
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": {
-        "service": "api"
-      }
+      "source": "/api/:match*",
+      "destination": "https://btf-api-4x6y.onrender.com/api/:match*"
     },
     {
       "source": "/(.*)",
-      "destination": {
-        "service": "web"
-      }
+      "destination": "/index.html"
     }
   ]
 }
