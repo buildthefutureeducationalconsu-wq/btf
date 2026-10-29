@@ -3,7 +3,7 @@
   "services": {
     "api": {
       "root": "apps/api",
-      "entrypoint": "src/main.ts",
+      "entrypoint": "src/main.mts",
       "framework": "nestjs",
       "buildCommand": "npm run build"
     },
