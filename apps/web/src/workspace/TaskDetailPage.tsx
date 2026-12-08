@@ -208,6 +208,8 @@ export function TaskDetailPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [attachmentError, setAttachmentError] = useState("");
   const [editingDescription, setEditingDescription] = useState(false);
   const [description, setDescription] = useState("");
   const [newSubtask, setNewSubtask] = useState("");
@@ -411,11 +413,24 @@ export function TaskDetailPage() {
 
   async function downloadAttachment(attachment: Attachment) {
     if (!task) return;
+    setDownloadingId(attachment.id);
+    setAttachmentError("");
     try {
       const res = await fetch(getApiUrl(`/tasks/${task.id}/attachments/${attachment.id}/download`), {
         credentials: "include",
       });
-      if (!res.ok) throw new Error("Failed to download file.");
+      if (!res.ok) {
+        let msg = "Failed to download file.";
+        try {
+          const body = await res.json();
+          if (body?.message) {
+            msg = Array.isArray(body.message) ? body.message[0] : body.message;
+          }
+        } catch {
+          // Non-JSON response
+        }
+        throw new Error(msg);
+      }
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -426,7 +441,11 @@ export function TaskDetailPage() {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not download file.");
+      const msg = reason instanceof Error ? reason.message : "Could not download file.";
+      setAttachmentError(msg);
+      setError(msg);
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -801,6 +820,22 @@ export function TaskDetailPage() {
               </label>
             </div>
 
+            {attachmentError && (
+              <div className="mt-3 flex items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                <div className="flex items-center gap-2">
+                  <AlertCircle size={15} className="shrink-0 text-rose-600" />
+                  <span>{attachmentError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAttachmentError("")}
+                  className="rounded p-0.5 text-rose-500 hover:bg-rose-100 hover:text-rose-800"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
+
             {task.attachments && task.attachments.length > 0 ? (
               <ul className="mt-4 divide-y divide-slate-100">
                 {task.attachments.map((item) => (
@@ -822,10 +857,15 @@ export function TaskDetailPage() {
                       <button
                         type="button"
                         onClick={() => void downloadAttachment(item)}
-                        title="Download file"
-                        className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-[#6722a2]"
+                        disabled={downloadingId === item.id}
+                        title={downloadingId === item.id ? "Downloading..." : "Download file"}
+                        className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-[#6722a2] disabled:opacity-50"
                       >
-                        <Download size={15} />
+                        {downloadingId === item.id ? (
+                          <Loader2 size={15} className="animate-spin text-[#6722a2]" />
+                        ) : (
+                          <Download size={15} />
+                        )}
                       </button>
                       <button
                         type="button"

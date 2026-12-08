@@ -28,10 +28,11 @@ export function assertTrustedOrigin(request: Request): void {
   const origin = request.headers.origin;
   const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:5173")
     .split(",")
-    .map((value) => value.trim())
+    .map((value) => value.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
   if (!origin || !allowedOrigins.includes(origin)) {
+    console.warn(`Rejected request origin "${origin ?? "(none)"}"; allowed: ${allowedOrigins.join(", ")}`);
     throw new ForbiddenException("Request origin is not allowed.");
   }
 }

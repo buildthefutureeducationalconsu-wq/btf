@@ -7,10 +7,16 @@ import { AppModule } from "./app.module.js";
 export async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
 
+  // Number of reverse proxies in front of the API, so req.ip (used by the
+  // login rate limiter) is the real client IP rather than the proxy's.
+  // Railway alone = 1; Vercel rewrite -> Railway = 2.
+  const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+  app.getHttpAdapter().getInstance().set("trust proxy", Number.isFinite(trustProxyHops) ? trustProxyHops : 1);
+
   app.setGlobalPrefix("api/v1");
   const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:5173")
     .split(",")
-    .map((value) => value.trim())
+    .map((value) => value.trim().replace(/\/+$/, ""))
     .filter(Boolean);
   app.enableCors({
     origin: allowedOrigins,

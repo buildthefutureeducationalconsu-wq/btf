@@ -1,12 +1,18 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { existsSync } from "node:fs";
 import { unlink } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { OrganizationType, ProjectStatus, ServiceType, TaskPriority, TaskStatus, UserRole, Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AdminIdentity } from "../auth/auth.types.js";
 import type { CreateTaskCommentDto, CreateTaskDto, CreateTaskSubtaskDto, CreateTaskTimeEntryDto, UpdateTaskDto, UpdateTaskStatusDto, UpdateTaskSubtaskDto } from "./tasks.dto.js";
-import { TASK_UPLOADS_DIR } from "./tasks.storage.js";
+import {
+  findLocalAttachmentFile,
+  getRemoteAttachmentUrl,
+  isCloudinaryConfigured,
+  isRemoteStoragePath,
+  uploadToCloudinary,
+  deleteFromCloudinary,
+} from "./tasks.storage.js";
 import { MailService } from "../mail/mail.service.js";
 
 @Injectable()
@@ -337,6 +343,28 @@ export class TasksService {
     } catch {
       originalName = file.originalname;
     }
+
+    let storagePath = file.filename;
+
+    if (isCloudinaryConfigured()) {
+      // When Cloudinary is configured the server disk is treated as temporary
+      // (it is wiped on redeploy), so a failed upload is an error, not a fallback.
+      try {
+        const uploaded = await uploadToCloudinary(file.path, originalName);
+        storagePath = uploaded.storagePath;
+      } catch (err) {
+        console.error("Cloudinary upload failed:", err);
+        const reason =
+          (err as { message?: string; error?: { message?: string } })?.error?.message ??
+          (err as { message?: string })?.message;
+        throw new BadRequestException(
+          reason ? `Could not store the file: ${reason}` : "Could not store the file. Please try again.",
+        );
+      } finally {
+        await unlink(file.path).catch(() => undefined);
+      }
+    }
+
     const attachment = await this.prisma.taskAttachment.create({
       data: {
         taskId,
@@ -344,7 +372,7 @@ export class TasksService {
         fileName: originalName,
         fileSize: file.size,
         mimeType: file.mimetype || "application/octet-stream",
-        storagePath: file.filename,
+        storagePath,
       },
       include: {
         createdBy: { select: { id: true, displayName: true } },
@@ -369,10 +397,23 @@ export class TasksService {
       where: { id: attachmentId, taskId },
     });
     if (!attachment) throw new NotFoundException("Task attachment not found.");
+
+    // Cloudinary (signed server-side URL, never sent to the client)
+    if (isRemoteStoragePath(attachment.storagePath)) {
+      return {
+        url: getRemoteAttachmentUrl(attachment.storagePath),
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+      };
+    }
+
+    // Local disk file
     const safeFilename = basename(attachment.storagePath);
-    const filePath = join(TASK_UPLOADS_DIR, safeFilename);
-    if (!existsSync(filePath)) {
-      throw new NotFoundException("Attachment file not found on server.");
+    const filePath = findLocalAttachmentFile(safeFilename);
+    if (!filePath) {
+      throw new NotFoundException(
+        `The file "${attachment.fileName}" is not currently available on the server. Please re-upload it or connect Cloudinary storage.`,
+      );
     }
     return {
       filePath,
@@ -387,13 +428,22 @@ export class TasksService {
       where: { id: attachmentId, taskId },
     });
     if (!attachment) throw new NotFoundException("Task attachment not found.");
-    const safeFilename = basename(attachment.storagePath);
-    const filePath = join(TASK_UPLOADS_DIR, safeFilename);
-    if (existsSync(filePath)) {
+
+    if (isRemoteStoragePath(attachment.storagePath)) {
       try {
-        await unlink(filePath);
+        await deleteFromCloudinary(attachment.storagePath);
       } catch (err) {
-        console.error("Failed to delete attachment file from disk:", err);
+        console.error("Failed to delete attachment from Cloudinary:", err);
+      }
+    } else {
+      const safeFilename = basename(attachment.storagePath);
+      const filePath = findLocalAttachmentFile(safeFilename);
+      if (filePath) {
+        try {
+          await unlink(filePath);
+        } catch (err) {
+          console.error("Failed to delete attachment file from disk:", err);
+        }
       }
     }
     await this.prisma.taskAttachment.delete({ where: { id: attachmentId } });

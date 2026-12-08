@@ -16,7 +16,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "admin:create": "prisma generate && nest build && node dist/scripts/create-admin.js"
+    "admin:create": "prisma generate && nest build && node dist/scripts/create-admin.js",
+    "media:migrate": "prisma generate && nest build && node dist/scripts/migrate-to-cloudinary.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -28,6 +29,7 @@
     "argon2": "^0.45.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "dotenv": "^16.4.7",
     "express": "^5.2.1",

@@ -1,5 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { BadGatewayException, BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { Readable } from "node:stream";
 import type { Response } from "express";
 import { AdminSessionGuard } from "../auth/admin-session.guard.js";
 import { WorkspacePermissionGuard } from "../auth/workspace-permission.guard.js";
@@ -93,12 +94,42 @@ export class TasksController {
     @Param("attachmentId", new ParseUUIDPipe()) attachmentId: string,
     @Res() res: Response,
   ) {
-    const { filePath, fileName } = await this.tasksService.getAttachmentForDownload(
+    const attachment = await this.tasksService.getAttachmentForDownload(
       request.adminIdentity!,
       id,
       attachmentId,
     );
-    res.download(filePath, fileName);
+
+    if (attachment.url) {
+      // The URL may be signed, so it is fetched here and never redirected to.
+      let upstream: globalThis.Response;
+      try {
+        upstream = await fetch(attachment.url);
+      } catch (err) {
+        console.error("Attachment fetch from storage failed:", err);
+        throw new BadGatewayException("Could not reach file storage. Please try again.");
+      }
+      if (!upstream.ok || !upstream.body) {
+        console.error(`Attachment fetch from storage returned ${upstream.status} for attachment ${attachmentId}`);
+        throw new BadGatewayException("Could not retrieve the file from storage.");
+      }
+      res.setHeader("Content-Type", attachment.mimeType || "application/octet-stream");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${encodeURIComponent(attachment.fileName)}"; filename*=UTF-8''${encodeURIComponent(attachment.fileName)}`,
+      );
+      return Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream).pipe(res);
+    }
+
+    if (attachment.filePath) {
+      return res.download(attachment.filePath, attachment.fileName, (err) => {
+        if (err && !res.headersSent) {
+          res.status(500).json({ message: "Could not download file." });
+        }
+      });
+    }
+
+    throw new NotFoundException("Attachment file not found.");
   }
 
   @Delete(":id/attachments/:attachmentId")

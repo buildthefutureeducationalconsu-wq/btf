@@ -12,6 +12,7 @@
     "build:web": "npm --prefix apps/web run build",
     "db:deploy": "npm --prefix apps/api run db:deploy",
     "db:studio": "npm --prefix apps/api run db:studio",
+    "media:migrate": "npm --prefix apps/api run media:migrate",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose stop postgres",
     "db:logs": "docker compose logs -f postgres"
