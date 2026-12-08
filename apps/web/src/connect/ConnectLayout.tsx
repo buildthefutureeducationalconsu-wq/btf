@@ -66,14 +66,15 @@ export function ConnectLayout() {
   return (
     <div className="min-h-screen bg-[#faf9f6] text-[#211e24] md:flex">
       <aside className={`${mobileOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 ${sidebarCollapsed ? "md:w-[76px] md:px-3" : "md:w-[250px] md:px-4"} w-[270px] flex-col bg-[#19171c] px-4 py-5 text-white transition-[width,padding] duration-200 md:sticky md:top-0 md:flex md:h-screen md:shrink-0`}>
-        <div className="flex items-center justify-between px-1 ">
+        <div className="flex shrink-0 items-center justify-between px-1">
           <Link to="/admin/home" aria-label="BTF workspace home" className={`${sidebarCollapsed ? "hidden" : ""} rounded-lg bg-white px-2 py-1`}>
             <BtfLogo className="h-10 w-[160px]" />
           </Link>
           {sidebarCollapsed && <Link to="/admin/home" aria-label="BTF workspace home" className="mx-auto grid size-10 place-items-center rounded-full bg-[#6722a2] text-sm font-bold">B</Link>}
           <button className="rounded-lg p-2 text-white/70 hover:bg-white/10 md:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
         </div>
-        {!sidebarCollapsed && <p className="mb-2 mt-9 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Workspace</p>}
+        <div className={`${sidebarCollapsed ? "" : "mt-9"} min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgba(255,255,255,0.2)_transparent] [scrollbar-width:thin]`}>
+        {!sidebarCollapsed && <p className="mb-2 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Workspace</p>}
         <nav aria-label="Main navigation" className={`space-y-1 rounded-md ${sidebarCollapsed ? "md:[&_a]:justify-center md:[&_a]:px-0 md:[&_a]:text-[0px] md:[&_button]:justify-center md:[&_button]:px-0 md:[&_button]:text-[0px]" : ""}`}>
           {hasPermission(user, "HOME") && <NavLink to="/admin/home" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/home") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Home size={17} /> Home</NavLink>}
           {hasPermission(user, "TASKS") && <NavLink to="/admin/activity" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/activity") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Activity size={17} /> Activity</NavLink>}
@@ -88,8 +89,9 @@ export function ConnectLayout() {
           {user.role === "ADMIN" && <NavLink to="/admin/team" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/team") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Users size={17} /> Team</NavLink>}
           <NavLink to="/admin/settings" onClick={() => setMobileOpen(false)} className={() => `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${location.pathname.startsWith("/admin/settings") ? "bg-[#6722a2] text-white" : "text-white/75 hover:bg-white/10"}`}><Settings size={17} /> Settings</NavLink>
         </nav>
+        </div>
 
-        <div className={`mt-auto rounded-2xl border border-white/10 bg-white/[0.04] ${sidebarCollapsed ? "p-2" : "p-3"}`}>
+        <div className={`mt-3 shrink-0 rounded-2xl border border-white/10 bg-white/[0.04] ${sidebarCollapsed ? "p-2" : "p-3"}`}>
           <div className="flex items-center gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#6722a2] text-xs font-bold text-white">{initials}</span>
             <span className={`min-w-0 flex-1 ${sidebarCollapsed ? "hidden" : ""}`}>
