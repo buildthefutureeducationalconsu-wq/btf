@@ -372,7 +372,7 @@ export function PublicCardPage() {
                 <input className="form-input public-form-input" name="phone" type="tel" autoComplete="tel" maxLength={40} placeholder="+233 …" />
               </label>
               <label className="block text-sm font-medium text-[#3e3740]">
-                Email <span className="font-normal text-[#948d95]">(optional)</span>
+                Email <span className="font-normal text-[#948d95]">*</span>
                 <input className="form-input public-form-input" name="email" type="email" autoComplete="email" maxLength={320} placeholder="you@example.com" />
               </label>
               <label className="block text-sm font-medium text-[#3e3740] public-message-field">
