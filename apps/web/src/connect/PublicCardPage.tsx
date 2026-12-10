@@ -156,7 +156,7 @@ const btfFocusAreas: {
   },
   {
     id: "learning",
-    image: "/connect/btf-community.jpg",
+    image: "/connect/btf-community.webp",
     imageAlt: "A view inside the BTF Educational Consult workspace",
     title: "Learning for what’s next",
     category: "For educators & learners",
